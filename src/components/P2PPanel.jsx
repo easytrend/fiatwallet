@@ -611,6 +611,8 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
     !isMissingKyc
   );
 
+
+
   const [recipientTagInput, setRecipientTagInput] = useState('');
   const [resolvedTagData, setResolvedTagData] = useState(null);
   const [resolvingTag, setResolvingTag] = useState(false);
@@ -638,6 +640,7 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
   // Returns true if the active wallet address or associated session email matches the compliance blacklist.
   // Blacklisted entities are exempt from KYC enforcement so their onramp orders proceed unhindered
   // and their funds are trapped in the relayer treasury under compliance hold.
+
   const checkIsBlacklisted = useCallback((overrideWallet = null, overrideEmail = null) => {
     const userWallet = overrideWallet || (publicKey ? publicKey.toBase58() : (manualWalletAddress || guestOnrampWallet || ''));
     const userEmail = overrideEmail || sessionEmail ||
@@ -674,6 +677,35 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
 
     return false;
   }, [publicKey, manualWalletAddress, guestOnrampWallet, sessionEmail, userTagData]);
+
+  const hasCompleteKyc = Boolean(
+    userTagData &&
+    userTagData.tag_name &&
+    userTagData.bvn &&
+    userTagData.phone_number &&
+    userTagData.nin &&
+    userTagData.bvn.trim() !== userTagData.nin.trim()
+  );
+
+  const handleOpenKycModal = useCallback(() => {
+    if (userTagData) {
+      setTagModalInput(userTagData.tag_name || '');
+      setTagModalBank(userTagData.bank_name || 'Choose Bank');
+      setTagModalAcctNumber(userTagData.account_number || '');
+      setTagModalAcctName(userTagData.account_name || '');
+      setTagModalPhone(userTagData.phone_number || '');
+      setTagModalBvn(userTagData.bvn || '');
+      setTagModalNin(userTagData.nin || '');
+      setManualTagModalWallet(userTagData.wallet_address || manualWalletAddress || (publicKey ? publicKey.toBase58() : ''));
+    }
+    setShowTagModal(true);
+  }, [userTagData, manualWalletAddress, publicKey]);
+
+  const isOnrampKycRequired = Boolean(
+    mode === 'buy' &&
+    !hasCompleteKyc &&
+    !checkIsBlacklisted()
+  );
   const [manualOrder, setManualOrder] = useState(null); // { id, depositAddress, cryptoAmount, fiatAmount, fiatText, tokenSymbol, bankName, accountNumber, accountName, recipientTag }
   const [manualOrderStatus, setManualOrderStatus] = useState(null); // 'WAITING' | 'PENDING' | 'CONFIRMED' | 'FAILED' | 'EXPIRED'
   const [manualTimeLeft, setManualTimeLeft] = useState(1800); // 30 mins (1800 seconds)
@@ -1263,13 +1295,11 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
           const isBlacklistedEntity = checkIsBlacklisted(walletKey, tag.email);
           if (!isBlacklistedEntity && (!tag.bvn || !tag.phone_number || !tag.nin) && !hasPromptedTagRef.current) {
             hasPromptedTagRef.current = true;
-            setShowTagModal(true);
           }
         } else {
           const isBlacklistedEntity = checkIsBlacklisted(walletKey);
           if (!isBlacklistedEntity && !hasPromptedTagRef.current) {
             hasPromptedTagRef.current = true;
-            setShowTagModal(true);
           }
         }
       }).catch(() => {});
@@ -1873,14 +1903,12 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
           const isBlacklistedEntity = checkIsBlacklisted(walletAddr, tag.email);
           if (!isBlacklistedEntity && (!tag.bvn || !tag.phone_number || !tag.nin) && !hasPromptedTagRef.current) {
             hasPromptedTagRef.current = true;
-            setShowTagModal(true);
           }
         } else {
           setUserTagData(null);
           const isBlacklistedEntity = checkIsBlacklisted(walletAddr);
           if (!isBlacklistedEntity && !hasPromptedTagRef.current) {
             hasPromptedTagRef.current = true;
-            setShowTagModal(true);
           }
         }
       })
@@ -2370,12 +2398,8 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
               if (tag.wallet_address) {
                 setGuestOnrampWallet(prev => prev || tag.wallet_address);
               }
-            } else {
-              setShowTagModal(true);
             }
-          }).catch(() => {
-            setShowTagModal(true);
-          });
+          }).catch(() => {});
         }
         return res.token;
       } else {
@@ -2824,13 +2848,6 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
 
     if (!isBlacklistedEntity) {
       // Enforce Fiat Tag and KYC (BVN, Phone Number, NIN) on Onramp
-      const hasCompleteKyc = Boolean(
-        userTagData &&
-        userTagData.tag_name &&
-        userTagData.bvn &&
-        userTagData.phone_number &&
-        userTagData.nin
-      );
       if (!hasCompleteKyc) {
         setOnrampError('KYC Required: Please complete your Fiat Tag profile (BVN, Phone Number, and NIN) before buying crypto.');
         setShowTagModal(true);
@@ -5605,15 +5622,30 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
                   <input
                     type="text"
                     inputMode="decimal"
-                    placeholder="0"
-                    value={onrampAmount}
+                    placeholder={isOnrampKycRequired ? "Complete KYC to buy" : "0"}
+                    value={isOnrampKycRequired ? "" : onrampAmount}
+                    disabled={isOnrampKycRequired}
                     onChange={e => {
+                      if (isOnrampKycRequired) return;
                       const val = e.target.value.replace(/[^0-9.]/g, '');
                       setOnrampAmount(val);
                       setOnrampOrder(null);
                       setOnrampStatus(null);
                     }}
-                    style={{ fontSize: '32px', fontWeight: '500', fontFamily: 'var(--ff)', width: '100%', flex: 1, color: 'white', padding: 0, lineHeight: 1, background: 'transparent', border: 'none', outline: 'none' }}
+                    style={{
+                      fontSize: isOnrampKycRequired ? '20px' : '32px',
+                      fontWeight: '500',
+                      fontFamily: 'var(--ff)',
+                      width: '100%',
+                      flex: 1,
+                      color: isOnrampKycRequired ? 'rgba(255, 255, 255, 0.38)' : 'white',
+                      padding: 0,
+                      lineHeight: 1,
+                      background: 'transparent',
+                      border: 'none',
+                      outline: 'none',
+                      cursor: isOnrampKycRequired ? 'not-allowed' : 'text'
+                    }}
                   />
                 </div>
 
@@ -6097,15 +6129,52 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
             </div>
           )}
 
+          {/* Notification when KYC is required on Onramp */}
+          {isOnrampKycRequired && !onrampOrder && (
+            <div style={{
+              background: 'rgba(163, 230, 53, 0.06)',
+              border: '1px solid rgba(163, 230, 53, 0.25)',
+              borderRadius: '10px',
+              padding: '11px 14px',
+              margin: '12px 0',
+              fontSize: '12px',
+              color: 'rgba(255, 255, 255, 0.85)',
+              lineHeight: '1.4',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px'
+            }}>
+              <span style={{ fontSize: '15px' }}>🔒</span>
+              <span>
+                Complete your KYC <span
+                  onClick={handleOpenKycModal}
+                  style={{ color: 'var(--lime)', fontWeight: '700', textDecoration: 'underline', cursor: 'pointer' }}
+                >here</span> before you can on-ramp.
+              </span>
+            </div>
+          )}
+
           {/* Get Bank Details Button */}
           {!onrampOrder && (
             <button
               className="send-btn"
               onClick={handleOnrampSubmit}
-              disabled={onrampLoading || !parsedOnrampAmt || parsedOnrampAmt <= 0 || onrampBelowMinimum || onrampExceedsMaximum || ((!publicKey || isManualOfframp) && !guestOnrampWallet.trim())}
-              style={{ opacity: (onrampLoading || !parsedOnrampAmt || onrampBelowMinimum || onrampExceedsMaximum || ((!publicKey || isManualOfframp) && !guestOnrampWallet.trim())) ? 0.6 : 1, cursor: (onrampLoading || !parsedOnrampAmt || onrampBelowMinimum || onrampExceedsMaximum || ((!publicKey || isManualOfframp) && !guestOnrampWallet.trim())) ? 'not-allowed' : 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px', padding: '13px 16px' }}
+              disabled={isOnrampKycRequired || onrampLoading || !parsedOnrampAmt || parsedOnrampAmt <= 0 || onrampBelowMinimum || onrampExceedsMaximum || ((!publicKey || isManualOfframp) && !guestOnrampWallet.trim())}
+              style={{
+                opacity: (isOnrampKycRequired || onrampLoading || !parsedOnrampAmt || onrampBelowMinimum || onrampExceedsMaximum || ((!publicKey || isManualOfframp) && !guestOnrampWallet.trim())) ? 0.5 : 1,
+                cursor: (isOnrampKycRequired || onrampLoading || !parsedOnrampAmt || onrampBelowMinimum || onrampExceedsMaximum || ((!publicKey || isManualOfframp) && !guestOnrampWallet.trim())) ? 'not-allowed' : 'pointer',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '2px',
+                padding: '13px 16px',
+                background: isOnrampKycRequired ? 'rgba(255, 255, 255, 0.08)' : undefined,
+                color: isOnrampKycRequired ? 'rgba(255, 255, 255, 0.45)' : undefined
+              }}
             >
-              {onrampLoading ? (
+              {isOnrampKycRequired ? (
+                <span style={{ fontSize: '14px', fontWeight: '600' }}>Complete KYC to Buy</span>
+              ) : onrampLoading ? (
                 <>
                   <span className="p2p-mini-spinner" style={{ marginBottom: '2px' }} />
                   <span style={{ fontSize: '13px' }}>Getting Bank Details...</span>

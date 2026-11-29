@@ -228,9 +228,15 @@ export default function WalletOnboard({ onWalletReady, onConnectExternal, onCont
 
         await saveSession(cleanWallet, cleanEmail, token, expiryMs);
 
-        // Open popup for user to create fiat tag and link account details
+        // Do not force tag popup; continue straight to P2P off-ramp
         setShowGuestNote(false);
-        setShowTagCreateModal(true);
+        if (onContinueGuest) {
+          onContinueGuest({
+            email: cleanEmail,
+            token: token,
+            guestWallet: cleanWallet,
+          });
+        }
       } else {
         setGuestError('Verification succeeded but no session token was returned.');
       }
