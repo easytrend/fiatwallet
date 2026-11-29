@@ -959,7 +959,7 @@ export default function BankDetailsModal({ walletAddress, isGuest = false, onClo
             lineHeight: '1.45'
           }}>
             <div style={{ fontWeight: '700', color: 'var(--lime)', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <span>🔒</span> Details Locked for Security
+              Details Locked for Security
             </div>
             Your bank details and Fiat Tag are locked to prevent unauthorized tampering. Another wallet or email cannot reuse any of these details. If you need corrections, please contact <a href="mailto:support@fiatwallet.app" style={{ color: 'var(--lime)', textDecoration: 'underline' }}>support@fiatwallet.app</a>.
           </div>

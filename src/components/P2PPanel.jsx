@@ -6144,12 +6144,11 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
               alignItems: 'center',
               gap: '8px'
             }}>
-              <span style={{ fontSize: '15px' }}>🔒</span>
               <span>
                 Complete your KYC <span
                   onClick={handleOpenKycModal}
                   style={{ color: 'var(--lime)', fontWeight: '700', textDecoration: 'underline', cursor: 'pointer' }}
-                >here</span> before you can on-ramp.
+                >here</span>
               </span>
             </div>
           )}
@@ -7079,7 +7078,7 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
             <div style={{ textAlign: 'center', marginBottom: '20px' }}>
               <h3 style={{ fontSize: '18px', fontWeight: '800', color: 'white', marginBottom: '6px' }}>
                 {isTagLocked
-                  ? '🔒 Your Verified Fiat Tag'
+                  ? 'Your Verified Fiat Tag'
                   : userTagData
                   ? (userTagData.bvn && userTagData.nin && userTagData.phone_number ? 'Edit Your Fiat Tag' : 'Complete Verification')
                   : 'Create & Link Fiat Tag'}
@@ -7105,7 +7104,7 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
                 lineHeight: '1.4',
               }}>
                 <div style={{ fontWeight: '700', color: 'var(--lime)', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <span>🔒</span> Details Locked for Security
+                  Details Locked for Security
                 </div>
                 Your bank details and Fiat Tag are locked to prevent unauthorized tampering. Another wallet or email cannot reuse or modify any of these details. If you need corrections, please contact <a href="mailto:support@fiatwallet.app" style={{ color: 'var(--lime)', textDecoration: 'underline' }}>support@fiatwallet.app</a>.
               </div>
