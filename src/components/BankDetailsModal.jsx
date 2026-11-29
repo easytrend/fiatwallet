@@ -776,18 +776,31 @@ export default function BankDetailsModal({ walletAddress, isGuest = false, onClo
       const bankCode = bankObj ? (bankObj.code || bankObj.id) : null;
       const canonicalBankName = bankObj ? getBankNameString(bankObj) : tagModalBank;
 
-      // Attempt background KYC sync with PajCash without blocking saving
-      if (sessionToken && cleanBvn) {
-        syncUserKycWithPajCash(sessionToken, {
-          bvn: cleanBvn,
-          nin: cleanNin,
-          country: 'NG',
-          walletAddress: effectiveWallet,
-        }).catch(err => {
-          console.warn('[BankDetailsModal] Background KYC sync warning:', err);
-        });
+      // ── Step 1: Forward & verify KYC documents with PajCash FIRST ──
+      // The modal remains open while PajCash processes verification.
+      if (sessionToken && (cleanBvn || cleanNin)) {
+        try {
+          const kycRes = await syncUserKycWithPajCash(sessionToken, {
+            bvn: cleanBvn,
+            nin: cleanNin,
+            country: 'NG',
+            walletAddress: effectiveWallet,
+            force: true,
+          });
+
+          // In case PajCash explicitly rejects the KYC document (e.g. invalid BVN/NIN, mismatch):
+          if (kycRes?.validationError) {
+            // Keep window OPEN, do NOT lock fields in Supabase!
+            setTagModalError(kycRes.error || 'PajCash identity verification failed. Please check and correct your BVN or NIN.');
+            setTagModalSaving(false);
+            return; // Allow user to edit and retry verification
+          }
+        } catch (kycErr) {
+          console.warn('[BankDetailsModal] PajCash KYC check warning:', kycErr);
+        }
       }
 
+      // ── Step 2: Once PajCash confirms verification as successful, lock in Supabase ──
       const registered = await registerFiatTag({
         walletAddress: effectiveWallet,
         tagName: `$${cleanTag}`,

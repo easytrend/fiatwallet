@@ -542,7 +542,7 @@ export async function syncUserKycWithPajCash(
       const emailReq = KYC_EMAIL_REQ_RE.test(msg);
       const sessionExpired = !emailReq && (status === 401 || KYC_SESSION_ERR_RE.test(msg));
       const serviceUnavailable = !sessionExpired && ((typeof status === 'number' && status >= 500) || status === 404 || KYC_UNAVAILABLE_RE.test(msg));
-      const validationError = !sessionExpired && !serviceUnavailable && (status === 400 || status === 409 || KYC_VALIDATION_ERR_RE.test(msg));
+      const validationError = !sessionExpired && !serviceUnavailable && !emailReq && (status === 400 || status === 409 || status === 422 || KYC_VALIDATION_ERR_RE.test(msg));
       const statusPrefix = typeof status === 'number' ? `[${status}] ` : '';
       return {
         ok: false,
@@ -550,6 +550,7 @@ export async function syncUserKycWithPajCash(
         rawError: msg,
         sessionExpired,
         validationError,
+        emailRequired: emailReq,
         serviceUnavailable,
       };
     }
@@ -609,6 +610,7 @@ export async function syncUserKycWithPajCash(
     ninSynced: false,
     sessionExpired: Boolean(bvnRes.sessionExpired || ninRes.sessionExpired),
     validationError: Boolean(bvnRes.validationError || ninRes.validationError),
+    emailRequired: Boolean(bvnRes.emailRequired || ninRes.emailRequired),
     serviceUnavailable: Boolean(bvnRes.serviceUnavailable || ninRes.serviceUnavailable),
     error: errors.length > 0 ? errors.join(' · ') : null,
   };
