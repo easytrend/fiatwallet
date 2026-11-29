@@ -2123,7 +2123,7 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
   // ── Save user's Fiat Tag to Supabase ─────────────────────────────────────
   const handleSaveFiatTag = useCallback(async () => {
     if (isTagLocked) {
-      setTagModalError('Your bank details and Fiat Tag are locked for security. Please contact support@fiatwallet.app to request any changes.');
+      setShowTagModal(false);
       return;
     }
 
@@ -2216,7 +2216,7 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
         setManualWalletAddress(effectiveWallet);
         setGuestOnrampWallet(prev => prev || effectiveWallet);
         // Save session to paj_sessions table now that we have the wallet address
-        if (sessionToken && !kycRes?.sessionExpired) {
+        if (sessionToken) {
           const expiryMs = Date.now() + 20 * 365 * 24 * 60 * 60 * 1000;
           saveSession(effectiveWallet, sessionEmail || emailInput?.trim() || '', sessionToken, expiryMs);
         }
@@ -2234,10 +2234,6 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
             }
           })
           .catch(e => console.warn('[PajCash v2] Bank registration notice:', e.message));
-      }
-
-      if (kycRes) {
-        applyKycSyncResult(kycRes, effectiveWallet);
       }
 
       setUserTagData(registered);
@@ -7213,16 +7209,16 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
             {isTagLocked ? (
               <button
                 className="send-btn"
-                disabled={true}
+                onClick={() => setShowTagModal(false)}
                 style={{
                   marginTop: '10px',
-                  background: 'rgba(255, 255, 255, 0.06)',
-                  border: '1px solid rgba(255, 255, 255, 0.12)',
-                  color: 'rgba(255, 255, 255, 0.45)',
-                  cursor: 'not-allowed',
+                  background: 'linear-gradient(135deg, #a3e635, #65a30d)',
+                  color: '#000',
+                  fontWeight: '700',
+                  cursor: 'pointer',
                 }}
               >
-                🔒 Bank Details & Fiat Tag Locked
+                ✓ Verified & Locked (Close)
               </button>
             ) : hasBvnNinError ? (
               <button

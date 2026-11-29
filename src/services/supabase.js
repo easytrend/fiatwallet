@@ -921,6 +921,18 @@ export async function registerFiatTag({
   const isAlreadyLocked = existingOwn && existingOwn.account_number && !hasExistingBvnNinMismatch && !hasMissingKyc;
 
   if (isAlreadyLocked) {
+    // If the caller is saving matching details that are already verified and stored,
+    // return existingOwn gracefully instead of throwing an error.
+    const isMatchingExisting = (
+      (!cleanTag || existingOwn.tag_name?.toLowerCase() === formattedTag.toLowerCase()) &&
+      (!cleanBvn || existingOwn.bvn === cleanBvn) &&
+      (!cleanNin || existingOwn.nin === cleanNin) &&
+      (!cleanPhone || existingOwn.phone_number === cleanPhone || existingOwn.phone_number?.replace(/\D/g, '') === cleanPhone.replace(/\D/g, '')) &&
+      (!cleanAcct || existingOwn.account_number === cleanAcct)
+    );
+    if (isMatchingExisting) {
+      return existingOwn;
+    }
     throw new Error('Your bank details and Fiat Tag are locked for security. If you need to make changes or corrections, please reach out to our team at support@fiatwallet.app.');
   }
 

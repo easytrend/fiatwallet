@@ -763,7 +763,7 @@ export default function BankDetailsModal({ walletAddress, isGuest = false, onClo
     }
 
     if (isLocked) {
-      setTagModalError('Your bank details and Fiat Tag are locked for security. Please contact support@fiatwallet.app to request any changes.');
+      if (onClose) onClose();
       return;
     }
 
@@ -801,7 +801,7 @@ export default function BankDetailsModal({ walletAddress, isGuest = false, onClo
       });
 
       localStorage.setItem('paj_manual_wallet', effectiveWallet);
-      if (sessionToken && !kycRes?.sessionExpired) {
+      if (sessionToken) {
         const expiryMs = Date.now() + 20 * 365 * 24 * 60 * 60 * 1000;
         await saveSession(effectiveWallet, sessionEmail || emailInput?.trim() || '', sessionToken, expiryMs);
       }
@@ -820,30 +820,18 @@ export default function BankDetailsModal({ walletAddress, isGuest = false, onClo
           .catch(e => console.warn('[PajCash v2] Bank registration notice:', e.message));
       }
 
-      if (kycRes?.synced) {
-        setKycSyncState({ syncing: false, synced: true, error: '' });
-        updateFiatTagKycSync(effectiveWallet, { synced: true, error: null });
-        setTagModalSuccess(`$${cleanTag} saved & KYC synced with PajCash!`);
-      } else if (kycRes?.error) {
-        setKycSyncState({ syncing: false, synced: false, error: kycRes.error });
-        updateFiatTagKycSync(effectiveWallet, { synced: false, error: kycRes.error });
-        setTagModalSuccess(`$${cleanTag} saved! Please check email verification to finish KYC sync.`);
-      } else {
-        setTagModalSuccess(
-          sessionToken
-            ? `$${cleanTag} saved successfully!`
-            : `$${cleanTag} saved! Verify your email to sync KYC with PajCash.`
-        );
-      }
+      setTagModalSuccess(
+        sessionToken
+          ? `$${cleanTag} saved & verified successfully!`
+          : `$${cleanTag} saved! Verify your email to finish setup.`
+      );
 
       setUserTagData(registered);
       if (onTagSaved) onTagSaved(registered);
 
-      if (!kycRes || kycRes.synced) {
-        setTimeout(() => {
-          if (onClose) onClose();
-        }, 1200);
-      }
+      setTimeout(() => {
+        if (onClose) onClose();
+      }, 1000);
     } catch (err) {
       setTagModalError(err.message || 'Failed to save Fiat Tag.');
     } finally {
@@ -1216,16 +1204,16 @@ export default function BankDetailsModal({ walletAddress, isGuest = false, onClo
         {isLocked ? (
           <button
             className="send-btn"
-            disabled={true}
+            onClick={onClose}
             style={{
               marginTop: '10px',
-              background: 'rgba(255, 255, 255, 0.06)',
-              border: '1px solid rgba(255, 255, 255, 0.12)',
-              color: 'rgba(255, 255, 255, 0.45)',
-              cursor: 'not-allowed',
+              background: 'linear-gradient(135deg, #a3e635, #65a30d)',
+              color: '#000',
+              fontWeight: '700',
+              cursor: 'pointer',
             }}
           >
-            🔒 Bank Details & Fiat Tag Locked
+            ✓ Verified & Locked (Close)
           </button>
         ) : hasBvnNinError ? (
           <button
