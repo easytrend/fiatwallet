@@ -171,6 +171,72 @@ async function sendTransactionEmail({
   }
 }
 
+// ---------------------------------------------------------------------------
+// Server-to-server verification against PajCash using real user session tokens
+// (Note: PajCash /pub/transactions/{id} rejects merchant apiKeys with HTTP 401;
+// it requires an active user sessionToken from paj_sessions.)
+// ---------------------------------------------------------------------------
+async function verifyOrderWithPajCash(supabase, orderId, preferredWallet = null, explicitToken = null) {
+  const candidates = [];
+  if (explicitToken && typeof explicitToken === 'string' && explicitToken.length > 20) {
+    candidates.push(explicitToken.trim());
+  }
+
+  if (preferredWallet) {
+    try {
+      const { data: ownSess } = await supabase
+        .from('paj_sessions')
+        .select('session_token, expires_at')
+        .eq('wallet_address', preferredWallet)
+        .order('updated_at', { ascending: false })
+        .limit(2);
+      for (const s of ownSess || []) {
+        if (s?.session_token && !String(s.session_token).startsWith('EXPIRED_') &&
+            (!s.expires_at || new Date(s.expires_at).getTime() > Date.now())) {
+          if (!candidates.includes(s.session_token)) candidates.push(s.session_token);
+        }
+      }
+    } catch (_) {}
+  }
+
+  // Fallback to any active session in paj_sessions (PajCash /pub/transactions/{id}
+  // accepts any active session under the merchant to inspect order status)
+  try {
+    const { data: fallbackSess } = await supabase
+      .from('paj_sessions')
+      .select('session_token, expires_at')
+      .gt('expires_at', new Date().toISOString())
+      .order('updated_at', { ascending: false })
+      .limit(4);
+    for (const s of fallbackSess || []) {
+      if (s?.session_token && !String(s.session_token).startsWith('EXPIRED_') &&
+          !candidates.includes(s.session_token)) {
+        candidates.push(s.session_token);
+      }
+    }
+  } catch (_) {}
+
+  let lastStatus = 0;
+  for (const token of candidates) {
+    try {
+      const verifyRes = await fetch(`https://api.paj.cash/pub/transactions/${orderId}`, {
+        headers: { 'Authorization': `Bearer ${token}` },
+      });
+      lastStatus = verifyRes.status;
+      if (verifyRes.ok) {
+        const data = await verifyRes.json();
+        return { ok: true, status: verifyRes.status, data };
+      }
+      // Only retry with another token on 401/403; stop on 404/5xx
+      if (verifyRes.status !== 401 && verifyRes.status !== 403) {
+        return { ok: false, status: verifyRes.status, data: null };
+      }
+    } catch (_) {}
+  }
+
+  return { ok: false, status: lastStatus || 401, data: null };
+}
+
 export default async function handler(req, res) {
   // CORS configuration
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -262,6 +328,80 @@ export default async function handler(req, res) {
     }
   }
 
+  // ── Action: reconcile_offramps ─────────────────────────────────────────────
+  if (req.query?.action === 'reconcile_offramps' || req.url?.includes('reconcile_offramps')) {
+    try {
+      const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+      const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.CRON_SECRET;
+      if (!supabaseUrl || !supabaseKey) {
+        return res.status(503).json({ error: 'Database service configuration missing' });
+      }
+      const supabase = createClient(supabaseUrl, supabaseKey);
+      const walletFilter = req.query?.wallet ? String(req.query.wallet).trim() : null;
+      const cutoffIso = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
+
+      let query = supabase
+        .from('p2p_transactions')
+        .select('id, order_id, user_address, status, signature')
+        .eq('transaction_type', 'p2p_offramp')
+        .in('status', ['INIT', 'PENDING'])
+        .gte('created_at', cutoffIso)
+        .order('created_at', { ascending: false })
+        .limit(25);
+
+      if (walletFilter) {
+        query = query.eq('user_address', walletFilter);
+      }
+
+      const { data: pendingRows, error: qErr } = await query;
+      if (qErr) {
+        return res.status(500).json({ error: qErr.message });
+      }
+
+      const updated = [];
+      for (const row of pendingRows || []) {
+        if (!row.order_id) continue;
+        const verified = await verifyOrderWithPajCash(supabase, row.order_id, row.user_address);
+        if (!verified.ok || !verified.data) continue;
+
+        const remoteStatus = String(verified.data?.status || verified.data?.state || '').toUpperCase().trim();
+        const remoteSig = verified.data?.txHash || verified.data?.signature || verified.data?.tx_hash || null;
+
+        if (['COMPLETED', 'SUCCESSFUL', 'CONFIRMED', 'DONE', 'SUCCESS', 'SETTLED', 'PAID_OUT', 'PROCESSED', 'DELIVERED'].includes(remoteStatus)) {
+          const patch = {
+            status: 'COMPLETED',
+            updated_at: new Date().toISOString(),
+          };
+          if (remoteSig && (!row.signature || row.signature.startsWith('pending_'))) {
+            patch.signature = remoteSig;
+          }
+          const { error: uErr } = await supabase
+            .from('p2p_transactions')
+            .update(patch)
+            .eq('order_id', row.order_id);
+          if (!uErr) updated.push({ orderId: row.order_id, status: 'COMPLETED' });
+        } else if (['FAILED', 'ERROR', 'CANCELLED', 'EXPIRED', 'REJECTED'].includes(remoteStatus)) {
+          const hasRealSig = row.signature && !row.signature.startsWith('pending_') && row.signature.length >= 60;
+          if (!hasRealSig) {
+            const { error: uErr } = await supabase
+              .from('p2p_transactions')
+              .update({ status: 'ERROR', updated_at: new Date().toISOString() })
+              .eq('order_id', row.order_id);
+            if (!uErr) updated.push({ orderId: row.order_id, status: 'ERROR' });
+          }
+        }
+      }
+
+      return res.status(200).json({
+        checked: (pendingRows || []).length,
+        reconciledCount: updated.length,
+        updated,
+      });
+    } catch (err) {
+      return res.status(500).json({ error: err.message });
+    }
+  }
+
   if (req.method === 'GET') {
     return res.status(200).json({ status: 'active', endpoint: 'paj_webhook' });
   }
@@ -339,7 +479,7 @@ export default async function handler(req, res) {
     }
 
     const rawStatus = String(payload.status || payload.state || '').toUpperCase().trim();
-    const signature = payload.signature || payload.txHash || payload.tx_hash || payload.transactionHash || null;
+    let signature = payload.signature || payload.txHash || payload.tx_hash || payload.transactionHash || null;
 
     console.log(`[paj_webhook] Incoming update for order ${orderId}: rawStatus=${rawStatus}`);
 
@@ -353,38 +493,6 @@ export default async function handler(req, res) {
       supabaseStatus = 'INIT';
     } else if (['PAID', 'PENDING', 'PROCESSING', 'FORWARDING'].includes(rawStatus)) {
       supabaseStatus = 'PENDING';
-    }
-
-    // 4. PajCash Server-to-Server Verification
-    // STRICT ANTI-SPOOFING: Before accepting a 'COMPLETED' status, verify directly with PajCash API
-    const pajApiKey = process.env.VITE_PAJCASH_API_KEY || process.env.PAJCASH_API_KEY;
-    if (supabaseStatus === 'COMPLETED' && pajApiKey) {
-      try {
-        const verifyRes = await fetch(`https://api.paj.cash/pub/transactions/${orderId}`, {
-          headers: { 'Authorization': `Bearer ${pajApiKey}` },
-        });
-        if (verifyRes.ok) {
-          const verifiedData = await verifyRes.json();
-          const remoteStatus = String(verifiedData?.status || '').toUpperCase();
-          const isRemoteCompleted = ['COMPLETED', 'SUCCESSFUL', 'CONFIRMED', 'DONE', 'SUCCESS', 'SETTLED', 'PAID_OUT'].includes(remoteStatus);
-          if (!isRemoteCompleted) {
-            console.warn(`[paj_webhook] Spoof attempt blocked: Webhook claimed COMPLETED for ${orderId}, but PajCash API status is "${remoteStatus}".`);
-            sendTelegramAlert({
-              level: 'SECURITY',
-              title: 'Spoof Attempt Blocked',
-              source: 'Anti-Spoofing Guard',
-              message: `Webhook claimed COMPLETED for order ${orderId}, but PajCash API verified status as "${remoteStatus}".`,
-              details: { orderId, claimedStatus: rawStatus, verifiedStatus: remoteStatus, ip: clientIp }
-            }).catch(() => {});
-            supabaseStatus = 'PENDING';
-          }
-        } else {
-          console.warn(`[paj_webhook] Could not verify order ${orderId} on PajCash API (HTTP ${verifyRes.status}). Rejecting COMPLETED transition.`);
-          supabaseStatus = 'PENDING';
-        }
-      } catch (err) {
-        console.warn(`[paj_webhook] PajCash API verification failed for ${orderId}:`, err.message);
-      }
     }
 
     const supabaseUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
@@ -405,6 +513,39 @@ export default async function handler(req, res) {
 
     if (findError) {
       console.warn(`[paj_webhook] Error querying order ${orderId}:`, findError.message);
+    }
+
+    // 4. PajCash Server-to-Server Verification
+    // STRICT ANTI-SPOOFING: Before accepting a 'COMPLETED' status, verify directly with PajCash API
+    // using an active user session token from paj_sessions (not merchant apiKey, which 401s).
+    if (supabaseStatus === 'COMPLETED') {
+      try {
+        const preferredWallet = existing?.user_address || payload.recipient || payload.wallet || payload.userAddress || null;
+        const verified = await verifyOrderWithPajCash(supabase, orderId, preferredWallet, payload.sessionToken || null);
+        if (verified.ok && verified.data) {
+          const remoteStatus = String(verified.data?.status || verified.data?.state || '').toUpperCase();
+          const isRemoteCompleted = ['COMPLETED', 'SUCCESSFUL', 'CONFIRMED', 'DONE', 'SUCCESS', 'SETTLED', 'PAID_OUT', 'PROCESSED', 'DELIVERED'].includes(remoteStatus);
+          if (!isRemoteCompleted) {
+            console.warn(`[paj_webhook] Spoof attempt blocked: Webhook claimed COMPLETED for ${orderId}, but PajCash API status is "${remoteStatus}".`);
+            sendTelegramAlert({
+              level: 'SECURITY',
+              title: 'Spoof Attempt Blocked',
+              source: 'Anti-Spoofing Guard',
+              message: `Webhook claimed COMPLETED for order ${orderId}, but PajCash API verified status as "${remoteStatus}".`,
+              details: { orderId, claimedStatus: rawStatus, verifiedStatus: remoteStatus, ip: clientIp }
+            }).catch(() => {});
+            supabaseStatus = 'PENDING';
+          } else if (!signature && (verified.data?.signature || verified.data?.txHash || verified.data?.tx_hash)) {
+            signature = verified.data.signature || verified.data.txHash || verified.data.tx_hash;
+          }
+        } else {
+          console.warn(`[paj_webhook] Could not verify order ${orderId} on PajCash API (HTTP ${verified.status}). Rejecting COMPLETED transition.`);
+          supabaseStatus = 'PENDING';
+        }
+      } catch (err) {
+        console.warn(`[paj_webhook] PajCash API verification failed for ${orderId}:`, err.message);
+        supabaseStatus = 'PENDING';
+      }
     }
 
     // If the row exists but has no user_email, try to resolve it from paj_sessions via wallet address
@@ -453,7 +594,7 @@ export default async function handler(req, res) {
     }
 
     // Update status unless it is already finalized
-    if (!existing || existing.status !== 'COMPLETED' || supabaseStatus === 'COMPLETED') {
+    if (!existing || (existing.status !== 'COMPLETED' && existing.status !== 'FORWARDED_SUCCESS') || supabaseStatus === 'COMPLETED') {
       patch.status = supabaseStatus;
     }
 

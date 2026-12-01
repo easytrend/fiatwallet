@@ -309,7 +309,7 @@ export async function syncP2PTransactionStatuses(orders = [], walletAddress = nu
       if (existing) {
         // Update status or signature if it changed
         const patch = {};
-        if (existing.status !== 'FORWARDED_SUCCESS' && existing.status !== status) {
+        if (existing.status !== 'FORWARDED_SUCCESS' && existing.status !== 'COMPLETED' && existing.status !== status) {
           patch.status = status;
         }
         if (signature && (!existing.signature || existing.signature.startsWith('pending_')) && signature !== existing.signature) {
@@ -388,7 +388,7 @@ export async function reconcilePendingP2PTransactions(walletAddress, authToken) 
   try {
     let query = client
       .from('p2p_transactions')
-      .select('id, order_id, status, signature, transaction_type, crypto_amount, usd_value')
+      .select('id, order_id, status, signature, transaction_type, crypto_amount, usd_value, user_address, deposit_address')
       .in('status', ['INIT', 'PENDING', 'ERROR', 'FORWARD_FAILED', 'FORWARDING'])
       .order('created_at', { ascending: false })
       .limit(30);
@@ -402,46 +402,26 @@ export async function reconcilePendingP2PTransactions(walletAddress, authToken) 
 
     const reconciled = [];
 
-    // Phase 1: On-Chain verification for orders with Solana signatures
-    const ordersWithSigs = pendingOrders.filter(row =>
-      row.signature && !row.signature.startsWith('pending_') && row.signature.length >= 60
-    );
-
-    if (ordersWithSigs.length > 0) {
+    // Resolve a real user sessionToken (avoid passing merchant UUID apiKey, which 401s on /pub/transactions/{id})
+    const isUuidApiKey = (t) => typeof t === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(t.trim());
+    let token = (authToken && !isUuidApiKey(authToken)) ? authToken : '';
+    if (!token && walletAddress) {
       try {
-        const { Connection } = await import('@solana/web3.js');
-        const rpcUrl = (typeof process !== 'undefined' && (process.env.VITE_RPC_URL || process.env.RPC_URL)) || 'https://api.mainnet-beta.solana.com';
-        const connection = new Connection(rpcUrl, 'confirmed');
-        const sigs = ordersWithSigs.map(o => o.signature);
-        const statuses = await connection.getSignatureStatuses(sigs, { searchTransactionHistory: true });
-
-        if (statuses?.value) {
-          for (let i = 0; i < ordersWithSigs.length; i++) {
-            const st = statuses.value[i];
-            const orderRow = ordersWithSigs[i];
-            if (st && (st.confirmationStatus === 'confirmed' || st.confirmationStatus === 'finalized') && !st.err) {
-              if (orderRow.status !== 'COMPLETED') {
-                await client
-                  .from('p2p_transactions')
-                  .update({
-                    status: 'COMPLETED',
-                    updated_at: new Date().toISOString(),
-                  })
-                  .eq('order_id', orderRow.order_id);
-
-                reconciled.push({ orderId: orderRow.order_id, status: 'COMPLETED', reason: 'onchain_verified' });
-                console.log(`[Supabase] Reconciled order ${orderRow.order_id} -> COMPLETED via on-chain confirmation`);
-              }
-            }
+        if (typeof localStorage !== 'undefined') {
+          const cached = localStorage.getItem(`paj_sessionToken_${walletAddress}`) || localStorage.getItem('paj_manual_sessionToken') || '';
+          if (cached && !isUuidApiKey(cached)) token = cached;
+        }
+        if (!token) {
+          const sess = await loadSession(walletAddress).catch(() => null);
+          if (sess?.session_token && !isUuidApiKey(sess.session_token)) {
+            token = sess.session_token;
           }
         }
-      } catch (onChainErr) {
-        console.warn('[Supabase] On-chain signature reconciliation check skipped:', onChainErr.message);
-      }
+      } catch (_) {}
     }
 
-    // Phase 2: PajCash API check if authToken is provided
-    const token = authToken;
+    // Phase 1: PajCash API authoritative check (verifies true Naira payout / order settlement)
+    let unresolvedOfframps = false;
     if (token) {
       const baseUrls = ['https://api.paj.cash', 'https://api-staging.paj.cash'];
       for (const row of pendingOrders) {
@@ -463,13 +443,15 @@ export async function reconcilePendingP2PTransactions(walletAddress, authToken) 
 
         if (pajData) {
           const rawStatus = (pajData.status || pajData.state || '').toUpperCase();
-          if (['COMPLETED', 'SUCCESSFUL', 'CONFIRMED', 'DONE', 'SUCCESS', 'SETTLED', 'PAID_OUT'].includes(rawStatus)) {
+          if (['COMPLETED', 'SUCCESSFUL', 'CONFIRMED', 'DONE', 'SUCCESS', 'SETTLED', 'PAID_OUT', 'PROCESSED', 'DELIVERED'].includes(rawStatus)) {
             const patch = {
               status: 'COMPLETED',
               updated_at: new Date().toISOString()
             };
             const sig = pajData.txHash || pajData.signature || pajData.tx_hash;
-            if (sig) patch.signature = sig;
+            if (sig && (!row.signature || row.signature.startsWith('pending_'))) {
+              patch.signature = sig;
+            }
 
             await client.from('p2p_transactions').update(patch).eq('order_id', orderId);
             reconciled.push({ orderId, status: 'COMPLETED', reason: 'pajcash_verified' });
@@ -485,8 +467,31 @@ export async function reconcilePendingP2PTransactions(walletAddress, authToken) 
               console.log(`[Supabase] Reconciled pending order ${orderId} -> ERROR`);
             }
           }
+        } else if (row.transaction_type === 'p2p_offramp') {
+          unresolvedOfframps = true;
         }
       }
+    } else if (pendingOrders.some(r => r.transaction_type === 'p2p_offramp')) {
+      unresolvedOfframps = true;
+    }
+
+    // Phase 2: Backend reconciliation fallback for offramps when client lacks a valid session token
+    if (unresolvedOfframps && typeof window !== 'undefined') {
+      try {
+        const origin = window.location?.origin || 'https://www.fiatwallet.app';
+        const qs = walletAddress ? `&wallet=${encodeURIComponent(walletAddress)}` : '';
+        const backendRes = await fetch(`${origin}/api/paj_webhook?action=reconcile_offramps${qs}`);
+        if (backendRes.ok) {
+          const backendData = await backendRes.json().catch(() => null);
+          if (Array.isArray(backendData?.updated)) {
+            for (const item of backendData.updated) {
+              if (!reconciled.some(r => r.orderId === item.orderId)) {
+                reconciled.push({ orderId: item.orderId, status: item.status, reason: 'backend_pajcash_verified' });
+              }
+            }
+          }
+        }
+      } catch (_) {}
     }
 
     // Phase 3: Onramp reconciliation via /api/relay_onramp_fee

@@ -1514,14 +1514,24 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
   // ── Load payout history (Permanent Supabase History + PajCash Live Sync) ──
   const loadPayoutLogs = async () => {
     const walletKey = (publicKey ? publicKey.toBase58() : (manualWalletAddress || guestOnrampWallet)) || localStorage.getItem('paj_manual_wallet');
-    const token = effectiveAuthToken || (await getEffectiveApiKeyAsync());
-    if (!walletKey && !token) return;
+    let userSessionToken = sessionToken || '';
+    if (!userSessionToken && walletKey) {
+      try {
+        const cached = localStorage.getItem(`paj_sessionToken_${walletKey}`) || localStorage.getItem('paj_manual_sessionToken') || '';
+        if (cached) userSessionToken = cached;
+        else {
+          const sess = await loadSession(walletKey).catch(() => null);
+          if (sess?.session_token) userSessionToken = sess.session_token;
+        }
+      } catch (_) {}
+    }
+    if (!walletKey && !userSessionToken) return;
     setLoadingLogs(true);
     setLogError(null);
     try {
       // Proactively check PajCash and reconcile any stuck 'INIT' or 'PENDING' orders
-      if (token) {
-        await reconcilePendingP2PTransactions(walletKey, token).catch(() => []);
+      if (walletKey || userSessionToken) {
+        await reconcilePendingP2PTransactions(walletKey, userSessionToken).catch(() => []);
       }
 
       // 1. Fetch user's permanent transaction history from Supabase
@@ -1588,9 +1598,9 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
       // 3. If live session token or merchant key exists, sync latest status from PajCash API
       // ONLY update existing orders belonging to this wallet address.
       // Do NOT add unmatched API orders, as PajCash returns global platform orders.
-      if (effectiveAuthToken) {
+      if (userSessionToken) {
         try {
-          const res = await getTransactionHistory(effectiveAuthToken);
+          const res = await getTransactionHistory(userSessionToken);
           let apiTxs = res;
           if (res && !Array.isArray(res)) {
             apiTxs = res.data || res.transactions || res.items || res.result || [];
@@ -4108,6 +4118,36 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
       });
       offrampSocketRef.current = observer;
       observer.connect().catch(() => { /* ignore connection error */ });
+
+      // Background REST polling fallback for connected-wallet offramp completion
+      // Ensures Supabase updates to COMPLETED even if WebSocket drops or user closes modal
+      const pollToken = sessionToken || effectiveAuthToken;
+      if (pollToken && order?.id) {
+        let pollAttempts = 0;
+        const bgPollTimer = setInterval(async () => {
+          pollAttempts += 1;
+          if (pollAttempts > 40) { // stop after ~4 minutes
+            clearInterval(bgPollTimer);
+            return;
+          }
+          try {
+            const res = await getTransaction(pollToken, order.id);
+            const data = res?.data || res;
+            const st = (data?.status || '').toUpperCase();
+            if (['COMPLETED', 'SUCCESSFUL', 'CONFIRMED', 'DONE', 'SUCCESS', 'SETTLED', 'PAID_OUT'].includes(st)) {
+              clearInterval(bgPollTimer);
+              await updateP2PTransactionStatus(order.id, 'COMPLETED', data?.txHash || data?.signature || null);
+              setSuccessDetails(prev => prev && prev.orderId === order.id ? { ...prev, status: st } : prev);
+              loadPayoutLogs();
+            } else if (['FAILED', 'CANCELLED', 'EXPIRED', 'REJECTED'].includes(st)) {
+              clearInterval(bgPollTimer);
+              await updateP2PTransactionStatus(order.id, 'ERROR', null);
+              setSuccessDetails(prev => prev && prev.orderId === order.id ? { ...prev, status: 'FAILED' } : prev);
+              loadPayoutLogs();
+            }
+          } catch (_) {}
+        }, 6000);
+      }
 
       // Refresh history after 2s
       setTimeout(loadPayoutLogs, 2000);
