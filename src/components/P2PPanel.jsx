@@ -1125,20 +1125,11 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
           localStorage.setItem(`paj_sessionToken_${key}`, row.session_token);
           localStorage.setItem(`paj_sessionEmail_${key}`, row.email);
           localStorage.setItem(`paj_sessionExpiry_${key}`, String(expiryMs));
-        } else if (row && row.session_token && row.session_token.startsWith('EXPIRED_')) {
-          // Explicit server revocation only
+        } else {
+          // Server has no active session (expired, revoked, or missing) -> sync localStorage & require email re-verification
           localStorage.removeItem(`paj_sessionToken_${key}`);
           localStorage.removeItem(`paj_sessionEmail_${key}`);
           localStorage.removeItem(`paj_sessionExpiry_${key}`);
-          setSessionToken('');
-          setSessionEmail('');
-          setAuthStep('input_email');
-        } else if (cachedToken && (!cachedExpiry || Date.now() < Number(cachedExpiry))) {
-          // Server returned no row or lookup was skipped, keep valid local session
-          setSessionToken(cachedToken);
-          setSessionEmail(cachedEmail || '');
-          setAuthStep('logged_in');
-        } else {
           setSessionToken('');
           setSessionEmail('');
           setAuthStep('input_email');
@@ -1260,18 +1251,14 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
           localStorage.setItem('paj_manual_sessionToken', row.session_token);
           localStorage.setItem('paj_manual_sessionEmail', row.email);
           localStorage.setItem('paj_manual_sessionExpiry', String(expiryMs));
-        } else if (row && row.session_token && row.session_token.startsWith('EXPIRED_')) {
+        } else {
+          // Server has no active session (expired, revoked, or missing) -> sync localStorage & require email re-verification
           localStorage.removeItem('paj_manual_sessionToken');
           localStorage.removeItem('paj_manual_sessionEmail');
           localStorage.removeItem('paj_manual_sessionExpiry');
           setSessionToken('');
           setSessionEmail('');
           setAuthStep('input_email');
-        } else if (cachedToken && cachedEmail && (!cachedExpiry || Date.now() < Number(cachedExpiry))) {
-          setSessionToken(cachedToken);
-          setSessionEmail(cachedEmail);
-          setEmailInput(cachedEmail);
-          setAuthStep('logged_in');
         }
       }).catch(() => {});
 
@@ -3396,7 +3383,7 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
   const handleManualOfframpSubmit = async () => {
     setP2pError(null);
     if (!isLiveRoute) { setP2pError('This region/mode is not currently supported.'); return; }
-    if (authStep !== 'logged_in') { setP2pError('Please verify your email first.'); return; }
+    if (authStep !== 'logged_in' || !sessionToken) { setShowAuthModal(true); setP2pError('Please verify your email first.'); return; }
     if (!effectiveAuthToken) { setP2pError('PajCash service configuration missing.'); return; }
     const effectiveEmail = sessionEmail || localStorage.getItem('paj_manual_sessionEmail') || undefined;
 
@@ -3618,7 +3605,7 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
   const handleSubmit = async () => {
     setP2pError(null);
     if (!isLiveRoute) { setP2pError('This region/mode is not currently supported.'); return; }
-    if (authStep !== 'logged_in') { setP2pError('Please verify your email first.'); return; }
+    if (authStep !== 'logged_in' || !sessionToken) { setShowAuthModal(true); setP2pError('Please verify your email first.'); return; }
     if (!effectiveAuthToken) { setP2pError('PajCash service configuration missing.'); return; }
     if (apiError) { setP2pError(`PajCash API error: ${apiError}`); return; }
     if (!connected || !publicKey) { setP2pError('Please connect your Solana wallet first.'); return; }

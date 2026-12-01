@@ -667,63 +667,66 @@ export async function saveSession(walletAddress, email, token, expiryMs) {
  * @returns {{ email: string, session_token: string, expires_at: string } | null}
  */
 export async function loadSession(walletAddress) {
+  if (!walletAddress) return null;
   const client = (await getSupabaseAsync()) || getSupabase();
-  if (!client || !walletAddress) return null;
-  try {
-    // 1. Secure RPC lookup (prevents table scraping attacks)
-    try {
-      const { data: rpcRows, error: rpcErr } = await client
-        .rpc('get_paj_session', { lookup_wallet: walletAddress });
-      if (!rpcErr && rpcRows && rpcRows.length > 0) {
-        return rpcRows[0];
+  if (!client) {
+    throw new Error('Supabase client unavailable');
+  }
+  // 1. Secure RPC lookup (prevents table scraping attacks)
+  const { data: rpcRows, error: rpcErr } = await client
+    .rpc('get_paj_session', { lookup_wallet: walletAddress });
+  if (!rpcErr) {
+    if (rpcRows && rpcRows.length > 0) {
+      const row = rpcRows[0];
+      if (row.expires_at && new Date(row.expires_at).getTime() < Date.now()) {
+        console.log('[Supabase] loadSession: session expired for', walletAddress.slice(0, 8));
+        return null;
       }
-    } catch (_) {}
-
-    // 2. Try exact match first
-    let { data, error } = await client
-      .from('paj_sessions')
-      .select('email, session_token, expires_at')
-      .eq('wallet_address', walletAddress)
-      .order('updated_at', { ascending: false })
-      .limit(1);
-
-    // 2. Fallback to case-insensitive match (handles minor casing differences)
-    if (!data || data.length === 0) {
-      const ilikeRes = await client
-        .from('paj_sessions')
-        .select('email, session_token, expires_at')
-        .ilike('wallet_address', walletAddress)
-        .order('updated_at', { ascending: false })
-        .limit(1);
-      if (ilikeRes.data && ilikeRes.data.length > 0) {
-        data = ilikeRes.data;
-      }
+      return row;
     }
-
-    if (error) {
-      console.warn('[Supabase] loadSession query error:', error.message);
-      return null;
-    }
-
-    if (!data || data.length === 0) {
-      console.log('[Supabase] loadSession: no session found for', walletAddress.slice(0, 8));
-      return null;
-    }
-
-    const session = data[0];
-
-    // Check if token has expired
-    if (session.expires_at && new Date(session.expires_at).getTime() < Date.now()) {
-      console.log('[Supabase] loadSession: session expired for', walletAddress.slice(0, 8));
-      return null;
-    }
-
-    console.log('[Supabase] loadSession: session found for', walletAddress.slice(0, 8), '- auto-authenticating');
-    return session;
-  } catch (err) {
-    console.warn('[Supabase] loadSession error:', err.message);
+    console.log('[Supabase] loadSession: no active session found for', walletAddress.slice(0, 8));
     return null;
   }
+
+  // 2. Fallback direct query only if RPC itself errored
+  let { data, error } = await client
+    .from('paj_sessions')
+    .select('email, session_token, expires_at')
+    .eq('wallet_address', walletAddress)
+    .order('updated_at', { ascending: false })
+    .limit(1);
+
+  if (!error && (!data || data.length === 0)) {
+    const ilikeRes = await client
+      .from('paj_sessions')
+      .select('email, session_token, expires_at')
+      .ilike('wallet_address', walletAddress)
+      .order('updated_at', { ascending: false })
+      .limit(1);
+    error = ilikeRes.error;
+    if (ilikeRes.data && ilikeRes.data.length > 0) {
+      data = ilikeRes.data;
+    }
+  }
+
+  if (error) {
+    console.warn('[Supabase] loadSession query error:', error.message);
+    throw error;
+  }
+
+  if (!data || data.length === 0) {
+    console.log('[Supabase] loadSession: no session found for', walletAddress.slice(0, 8));
+    return null;
+  }
+
+  const session = data[0];
+  if (session.expires_at && new Date(session.expires_at).getTime() < Date.now()) {
+    console.log('[Supabase] loadSession: session expired for', walletAddress.slice(0, 8));
+    return null;
+  }
+
+  console.log('[Supabase] loadSession: session found for', walletAddress.slice(0, 8), '- auto-authenticating');
+  return session;
 }
 
 /**

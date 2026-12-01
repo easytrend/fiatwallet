@@ -268,8 +268,8 @@ export default function BankDetailsModal({ walletAddress, isGuest = false, onClo
                 detail: { wallet: effectiveWallet, token: row.session_token, email: row.email }
               }));
               return;
-            } else if (row?.session_token && row.session_token.startsWith('EXPIRED_')) {
-              // Server session explicitly revoked
+            } else {
+              // Server has no active session (expired, revoked, or missing) -> sync localStorage
               localStorage.removeItem(`paj_sessionToken_${effectiveWallet}`);
               localStorage.removeItem(`paj_sessionExpiry_${effectiveWallet}`);
               if (cachedEmail) {
@@ -278,14 +278,6 @@ export default function BankDetailsModal({ walletAddress, isGuest = false, onClo
               }
               if (isMounted) {
                 setSessionToken('');
-                setSessionEmail(cachedEmail || '');
-                setSessionLoading(false);
-              }
-              return;
-            } else if (cachedToken && (!cachedExpiry || Date.now() < Number(cachedExpiry))) {
-              // Row was null or not returned, keep valid local session token
-              if (isMounted) {
-                setSessionToken(cachedToken);
                 setSessionEmail(cachedEmail || '');
                 setSessionLoading(false);
               }
