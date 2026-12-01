@@ -1631,6 +1631,73 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
     }
   };
 
+  const handleDownloadP2PHistoryCsv = useCallback(() => {
+    if (!Array.isArray(payoutLogs) || payoutLogs.length === 0) return;
+
+    const escapeCsv = (val) => {
+      if (val === null || val === undefined) return '';
+      const str = String(val);
+      if (/[",\r\n]/.test(str)) {
+        return `"${str.replace(/"/g, '""')}"`;
+      }
+      return str;
+    };
+
+    const headers = [
+      'Date (UTC)',
+      'Type',
+      'Order ID',
+      'Status',
+      'Token',
+      'Crypto Amount',
+      'Fiat Currency',
+      'Fiat Amount',
+      'Recipient Tag',
+      'Bank Name',
+      'Account Number',
+      'Account Name',
+      'Solana Signature',
+    ];
+
+    const rows = payoutLogs.map((log) => {
+      const rawTag = log.recipientTag || log.recipient_tag || '';
+      const formattedTag = rawTag ? (String(rawTag).startsWith('$') ? String(rawTag) : `$${rawTag}`) : '';
+      const hasTag = Boolean(formattedTag);
+
+      const rawType = String(log.type || log.transaction_type || '').toLowerCase();
+      const txType = rawType.includes('onramp') ? 'Onramp (Buy)' : 'Offramp (Sell)';
+      const dateStr = log.createdAt || log.created_at ? new Date(log.createdAt || log.created_at).toISOString() : '';
+      const sig = log.signature && !String(log.signature).startsWith('pending_') ? log.signature : '';
+
+      return [
+        dateStr,
+        txType,
+        log.orderId || log.order_id || log.id || '',
+        log.status || 'PENDING',
+        log.tokenSymbol || log.token_symbol || 'USDC',
+        log.cryptoAmount ?? log.amount ?? '',
+        log.fiatCurrency || log.fiat_currency || 'NGN',
+        log.fiatAmount ?? log.fiat_amount ?? '',
+        formattedTag,
+        hasTag ? '' : (log.bankName || log.bank_name || log.bank || ''),
+        hasTag ? '' : (log.accountNumber || log.account_number || ''),
+        hasTag ? '' : (log.accountName || log.account_name || ''),
+        sig,
+      ].map(escapeCsv).join(',');
+    });
+
+    const csvContent = [headers.join(','), ...rows].join('\r\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `fiatwallet-p2p-history-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }, [payoutLogs]);
+
   useEffect(() => { loadPayoutLogs(); }, [sessionToken, publicKey]);
 
   useEffect(() => {
@@ -4443,7 +4510,7 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
 
       {showHistoryView ? (
         <div className="p2p-history-view" style={{ animation: 'fadeIn 0.2s ease-in-out' }}>
-          <div style={{ marginBottom: '1.25rem' }}>
+          <div style={{ marginBottom: '1.25rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <button 
               onClick={() => setShowHistoryView(false)}
               style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border)', borderRadius: '8px', color: 'white', cursor: 'pointer', padding: '6px 10px', display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px' }}
@@ -4451,6 +4518,21 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
               Back
             </button>
+            {payoutLogs.length > 0 && (
+              <button
+                onClick={handleDownloadP2PHistoryCsv}
+                title="Download CSV"
+                aria-label="Download P2P history as CSV"
+                style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border)', borderRadius: '8px', color: 'rgba(255,255,255,0.8)', cursor: 'pointer', padding: '6px 9px', display: 'flex', alignItems: 'center', gap: '5px', fontSize: '11px' }}
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                CSV
+              </button>
+            )}
           </div>
           {loadingLogs ? (
               <div style={{ fontSize: '12px', color: 'var(--text3)', fontStyle: 'italic', textAlign: 'center', padding: '24px' }}>
