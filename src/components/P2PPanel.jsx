@@ -1516,12 +1516,7 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
     setLoadingLogs(true);
     setLogError(null);
     try {
-      // Proactively check PajCash and reconcile any stuck 'INIT' or 'PENDING' orders
-      if (walletKey || userSessionToken) {
-        await reconcilePendingP2PTransactions(walletKey, userSessionToken).catch(() => []);
-      }
-
-      // 1. Fetch user's permanent transaction history from Supabase
+      // 1. Fetch and render user's permanent transaction history from Supabase immediately
       const supabaseTxs = walletKey ? await getP2PTransactionsByUser(walletKey) : [];
 
       // Map Supabase rows to standard UI fields
@@ -1582,47 +1577,71 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
         }
       });
 
-      // 3. If live session token or merchant key exists, sync latest status from PajCash API
-      // ONLY update existing orders belonging to this wallet address.
-      // Do NOT add unmatched API orders, as PajCash returns global platform orders.
-      if (userSessionToken) {
-        try {
-          const res = await getTransactionHistory(userSessionToken);
-          let apiTxs = res;
-          if (res && !Array.isArray(res)) {
-            apiTxs = res.data || res.transactions || res.items || res.result || [];
-          }
-          if (Array.isArray(apiTxs)) {
-            apiTxs.forEach(apiTx => {
-              const apiId = String(apiTx.id || apiTx._id || apiTx.orderId || '');
-              const apiSig = String(apiTx.signature || apiTx.txHash || apiTx.tx_hash || '');
-              const matchKey = Array.from(txMap.keys()).find(k => (apiId && k === apiId) || (apiSig && k === apiSig));
+      // Render Supabase + local history immediately without blocking on PajCash network calls
+      const initialMergedTxs = Array.from(txMap.values());
+      initialMergedTxs.sort((a, b) => new Date(b.createdAt || b.created_at || 0) - new Date(a.createdAt || a.created_at || 0));
+      setPayoutLogs(initialMergedTxs);
+      setLoadingLogs(false);
 
-              if (matchKey) {
-                const existing = txMap.get(matchKey);
-                txMap.set(matchKey, {
-                  ...existing,
-                  status: apiTx.status || existing.status,
-                  signature: apiSig || existing.signature,
-                  bankName: apiTx.bankName || apiTx.bank_name || existing.bankName,
-                  accountNumber: apiTx.accountNumber || apiTx.account_number || existing.accountNumber,
-                  accountName: apiTx.accountName || apiTx.account_name || existing.accountName,
+      // 3. Run PajCash live sync & pending reconciliation in the background, then refresh UI if anything changed
+      (async () => {
+        try {
+          if (walletKey || userSessionToken) {
+            const reconciled = await reconcilePendingP2PTransactions(walletKey, userSessionToken).catch(() => []);
+            if (Array.isArray(reconciled) && reconciled.length > 0 && walletKey) {
+              const freshRows = await getP2PTransactionsByUser(walletKey).catch(() => null);
+              if (Array.isArray(freshRows)) {
+                freshRows.forEach(row => {
+                  const key = String(row.order_id || row.id);
+                  if (key && txMap.has(key)) {
+                    txMap.set(key, {
+                      ...txMap.get(key),
+                      status: row.status || txMap.get(key).status,
+                      signature: row.signature || txMap.get(key).signature,
+                    });
+                  }
                 });
               }
-            });
+            }
           }
-        } catch (apiErr) {
-          console.warn('PajCash live history sync notice:', apiErr.message);
+
+          if (userSessionToken) {
+            const res = await getTransactionHistory(userSessionToken).catch(() => null);
+            let apiTxs = res;
+            if (res && !Array.isArray(res)) {
+              apiTxs = res.data || res.transactions || res.items || res.result || [];
+            }
+            if (Array.isArray(apiTxs)) {
+              apiTxs.forEach(apiTx => {
+                const apiId = String(apiTx.id || apiTx._id || apiTx.orderId || '');
+                const apiSig = String(apiTx.signature || apiTx.txHash || apiTx.tx_hash || '');
+                const matchKey = Array.from(txMap.keys()).find(k => (apiId && k === apiId) || (apiSig && k === apiSig));
+
+                if (matchKey) {
+                  const existing = txMap.get(matchKey);
+                  txMap.set(matchKey, {
+                    ...existing,
+                    status: apiTx.status || existing.status,
+                    signature: apiSig || existing.signature,
+                    bankName: apiTx.bankName || apiTx.bank_name || existing.bankName,
+                    accountNumber: apiTx.accountNumber || apiTx.account_number || existing.accountNumber,
+                    accountName: apiTx.accountName || apiTx.account_name || existing.accountName,
+                  });
+                }
+              });
+            }
+          }
+
+          const updatedMergedTxs = Array.from(txMap.values());
+          updatedMergedTxs.sort((a, b) => new Date(b.createdAt || b.created_at || 0) - new Date(a.createdAt || a.created_at || 0));
+          if (walletKey) {
+            syncP2PTransactionStatuses(updatedMergedTxs, walletKey);
+          }
+          setPayoutLogs(updatedMergedTxs);
+        } catch (bgErr) {
+          console.warn('Background history sync notice:', bgErr.message);
         }
-      }
-
-      const allMergedTxs = Array.from(txMap.values());
-      allMergedTxs.sort((a, b) => new Date(b.createdAt || b.created_at || 0) - new Date(a.createdAt || a.created_at || 0));
-
-      if (walletKey) {
-        syncP2PTransactionStatuses(allMergedTxs, walletKey);
-      }
-      setPayoutLogs(allMergedTxs);
+      })();
     } catch (e) {
       console.warn('Could not load payout history:', e);
       setLogError(e.message || 'Failed to load history.');
