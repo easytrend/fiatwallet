@@ -1650,71 +1650,117 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
     }
   };
 
-  const handleDownloadP2PHistoryCsv = useCallback(() => {
+  const handleDownloadP2PHistoryPdf = useCallback(() => {
     if (!Array.isArray(payoutLogs) || payoutLogs.length === 0) return;
 
-    const escapeCsv = (val) => {
+    const escapeHtml = (val) => {
       if (val === null || val === undefined) return '';
-      const str = String(val);
-      if (/[",\r\n]/.test(str)) {
-        return `"${str.replace(/"/g, '""')}"`;
-      }
-      return str;
+      return String(val)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
     };
 
-    const headers = [
-      'Date (UTC)',
-      'Type',
-      'Order ID',
-      'Status',
-      'Token',
-      'Crypto Amount',
-      'Fiat Currency',
-      'Fiat Amount',
-      'Recipient Tag',
-      'Bank Name',
-      'Account Number',
-      'Account Name',
-      'Solana Signature',
-    ];
-
-    const rows = payoutLogs.map((log) => {
+    const rowsHtml = payoutLogs.map((log) => {
       const rawTag = log.recipientTag || log.recipient_tag || '';
       const formattedTag = rawTag ? (String(rawTag).startsWith('$') ? String(rawTag) : `$${rawTag}`) : '';
       const hasTag = Boolean(formattedTag);
 
       const rawType = String(log.type || log.transaction_type || '').toLowerCase();
-      const txType = rawType.includes('onramp') ? 'Onramp (Buy)' : 'Offramp (Sell)';
-      const dateStr = log.createdAt || log.created_at ? new Date(log.createdAt || log.created_at).toISOString() : '';
-      const sig = log.signature && !String(log.signature).startsWith('pending_') ? log.signature : '';
+      const txType = rawType.includes('onramp') ? 'Buy (Onramp)' : 'Sell (Offramp)';
+      const dateStr = log.createdAt || log.created_at
+        ? new Date(log.createdAt || log.created_at).toLocaleString()
+        : '';
+      const token = log.tokenSymbol || log.token_symbol || 'USDC';
+      const cryptoAmt = Number(log.cryptoAmount ?? log.amount ?? 0).toFixed(4);
+      const fiatCurr = log.fiatCurrency || log.fiat_currency || 'NGN';
+      const fiatAmt = Number(log.fiatAmount ?? log.fiat_amount ?? 0).toLocaleString();
+      const status = String(log.status || 'PENDING').toUpperCase();
+      const orderId = log.orderId || log.order_id || log.id || '';
+      const destination = hasTag
+        ? formattedTag
+        : [log.bankName || log.bank_name || log.bank || '', log.accountNumber || log.account_number || '', log.accountName || log.account_name || '']
+            .filter(Boolean)
+            .join(' · ') || '—';
 
-      return [
-        dateStr,
-        txType,
-        log.orderId || log.order_id || log.id || '',
-        log.status || 'PENDING',
-        log.tokenSymbol || log.token_symbol || 'USDC',
-        log.cryptoAmount ?? log.amount ?? '',
-        log.fiatCurrency || log.fiat_currency || 'NGN',
-        log.fiatAmount ?? log.fiat_amount ?? '',
-        formattedTag,
-        hasTag ? '' : (log.bankName || log.bank_name || log.bank || ''),
-        hasTag ? '' : (log.accountNumber || log.account_number || ''),
-        hasTag ? '' : (log.accountName || log.account_name || ''),
-        sig,
-      ].map(escapeCsv).join(',');
-    });
+      return `
+        <tr>
+          <td>${escapeHtml(dateStr)}</td>
+          <td>${escapeHtml(txType)}</td>
+          <td>${escapeHtml(cryptoAmt)} ${escapeHtml(token)}</td>
+          <td>${escapeHtml(fiatAmt)} ${escapeHtml(fiatCurr)}</td>
+          <td>${escapeHtml(destination)}</td>
+          <td><span class="status status-${escapeHtml(status.toLowerCase())}">${escapeHtml(status)}</span></td>
+          <td class="mono">${escapeHtml(orderId)}</td>
+        </tr>`;
+    }).join('');
 
-    const csvContent = [headers.join(','), ...rows].join('\r\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `fiatwallet-p2p-history-${new Date().toISOString().slice(0, 10)}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>FiatWallet P2P Statement (${new Date().toISOString().slice(0, 10)})</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #111827; margin: 24px; background: #fff; }
+    .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #a3e635; padding-bottom: 12px; margin-bottom: 18px; }
+    .brand { font-size: 20px; font-weight: 800; color: #111827; }
+    .meta { font-size: 12px; color: #6b7280; text-align: right; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { border-bottom: 1px solid #e5e7eb; padding: 8px 6px; text-align: left; vertical-align: top; }
+    th { background: #f9fafb; font-weight: 700; color: #374151; }
+    .mono { font-family: monospace; font-size: 11px; color: #4b5563; }
+    .status { font-weight: 700; font-size: 11px; padding: 2px 6px; border-radius: 4px; display: inline-block; }
+    .status-completed, .status-forwarded_success { background: #ecfccb; color: #3f6212; }
+    .status-pending, .status-init { background: #fef3c7; color: #92400e; }
+    .status-error, .status-failed { background: #fee2e2; color: #991b1b; }
+    .print-btn { margin-bottom: 14px; padding: 8px 14px; background: #111827; color: #a3e635; border: none; border-radius: 6px; font-weight: 700; cursor: pointer; }
+    @media print { .print-btn { display: none; } body { margin: 10px; } }
+  </style>
+</head>
+<body>
+  <button class="print-btn" onclick="window.print()">Save as PDF / Print</button>
+  <div class="header">
+    <div class="brand">FiatWallet P2P Statement</div>
+    <div class="meta">Generated: ${new Date().toLocaleString()}<br/>Total Transactions: ${payoutLogs.length}</div>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>Date</th>
+        <th>Type</th>
+        <th>Crypto</th>
+        <th>Fiat</th>
+        <th>Destination</th>
+        <th>Status</th>
+        <th>Order ID</th>
+      </tr>
+    </thead>
+    <tbody>${rowsHtml}</tbody>
+  </table>
+</body>
+</html>`;
+
+    const printWin = window.open('', '_blank');
+    if (printWin) {
+      printWin.document.open();
+      printWin.document.write(html);
+      printWin.document.close();
+      setTimeout(() => {
+        try { printWin.focus(); printWin.print(); } catch (_) {}
+      }, 300);
+    } else {
+      const blob = new Blob([html], { type: 'text/html;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `fiatwallet-p2p-statement-${new Date().toISOString().slice(0, 10)}.html`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
   }, [payoutLogs]);
 
   useEffect(() => { loadPayoutLogs(); }, [sessionToken, publicKey]);
@@ -4539,9 +4585,9 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
             </button>
             {payoutLogs.length > 0 && (
               <button
-                onClick={handleDownloadP2PHistoryCsv}
-                title="Download CSV"
-                aria-label="Download P2P history as CSV"
+                onClick={handleDownloadP2PHistoryPdf}
+                title="Download PDF Statement"
+                aria-label="Download P2P history as PDF"
                 style={{ background: 'rgba(255,255,255,0.05)', border: '1px solid var(--border)', borderRadius: '8px', color: 'rgba(255,255,255,0.8)', cursor: 'pointer', padding: '6px 9px', display: 'flex', alignItems: 'center', gap: '5px', fontSize: '11px' }}
               >
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -4549,7 +4595,7 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
                   <polyline points="7 10 12 15 17 10" />
                   <line x1="12" y1="15" x2="12" y2="3" />
                 </svg>
-                CSV
+                PDF
               </button>
             )}
           </div>
