@@ -1,8 +1,8 @@
 /**
  * coingeckoService.js
  *
- * CoinGecko API v3 integration for Wallet Token Detail, Price & Market Data,
- * Historical Charts, and Token Information.
+ * CoinGecko API v3 integration (Main + Onchain/GeckoTerminal fallback)
+ * for Wallet Token Detail, Price & Market Data, Historical Charts, and Token Info.
  * Completely isolated from P2P/PajCash flows.
  */
 
@@ -11,7 +11,7 @@ const SOL_MINT = 'So11111111111111111111111111111111111111112';
 
 const infoCache = new Map();
 const chartCache = new Map();
-const CACHE_TTL_MS = 60_000;
+const CACHE_TTL_MS = 120_000;
 
 function getHeaders() {
   const apiKey = import.meta.env.VITE_COINGECKO_API_KEY;
@@ -24,6 +24,7 @@ function getHeaders() {
 
 /**
  * Fetch detailed token info + market data from CoinGecko by Solana mint address.
+ * Falls back to CoinGecko Onchain API for long-tail SPL tokens.
  */
 export async function fetchTokenDetailByMint(mintAddress) {
   const mint = (mintAddress || '').trim();
@@ -34,37 +35,64 @@ export async function fetchTokenDetailByMint(mintAddress) {
     return cached.data;
   }
 
-  const url =
-    mint === SOL_MINT
-      ? `${CG_BASE}/coins/solana?localization=false&tickers=false&community_data=false&developer_data=false`
-      : `${CG_BASE}/coins/solana/contract/${mint}?localization=false&tickers=false&community_data=false&developer_data=false`;
+  // 1. Try main CoinGecko endpoint (includes description, NGN price, categories)
+  try {
+    const url =
+      mint === SOL_MINT
+        ? `${CG_BASE}/coins/solana?localization=false&tickers=false&community_data=false&developer_data=false`
+        : `${CG_BASE}/coins/solana/contract/${mint}?localization=false&tickers=false&community_data=false&developer_data=false`;
 
-  const res = await fetch(url, { headers: getHeaders() });
-  if (!res.ok) {
-    throw new Error(`CoinGecko info error (${res.status})`);
+    const res = await fetch(url, { headers: getHeaders() });
+    if (res.ok) {
+      const json = await res.json();
+      const md = json.market_data || {};
+      const result = {
+        id: json.id,
+        symbol: (json.symbol || '').toUpperCase(),
+        name: json.name || '',
+        image: json.image?.large || json.image?.small || null,
+        description: (json.description?.en || '').replace(/<[^>]+>/g, '').trim(),
+        categories: Array.isArray(json.categories) ? json.categories.filter(Boolean).slice(0, 4) : [],
+        priceUsd: md.current_price?.usd ?? null,
+        priceNgn: md.current_price?.ngn ?? null,
+        change24h: md.price_change_percentage_24h ?? null,
+        marketCapUsd: md.market_cap?.usd ?? null,
+        volume24hUsd: md.total_volume?.usd ?? null,
+        high24hUsd: md.high_24h?.usd ?? null,
+        low24hUsd: md.low_24h?.usd ?? null,
+        homepage: json.links?.homepage?.[0] || null,
+      };
+      infoCache.set(mint, { ts: Date.now(), data: result });
+      return result;
+    }
+  } catch (_) {}
+
+  // 2. Fallback to CoinGecko Onchain (GeckoTerminal) for long-tail Solana tokens
+  const onchainUrl = `${CG_BASE}/onchain/networks/solana/tokens/${mint}`;
+  const res2 = await fetch(onchainUrl, { headers: getHeaders() });
+  if (!res2.ok) {
+    throw new Error(`CoinGecko info error (${res2.status})`);
   }
-  const json = await res.json();
-
-  const md = json.market_data || {};
-  const result = {
-    id: json.id,
-    symbol: (json.symbol || '').toUpperCase(),
-    name: json.name || '',
-    image: json.image?.large || json.image?.small || null,
-    description: (json.description?.en || '').replace(/<[^>]+>/g, '').trim(),
-    categories: Array.isArray(json.categories) ? json.categories.filter(Boolean).slice(0, 4) : [],
-    priceUsd: md.current_price?.usd ?? null,
-    priceNgn: md.current_price?.ngn ?? null,
-    change24h: md.price_change_percentage_24h ?? null,
-    marketCapUsd: md.market_cap?.usd ?? null,
-    volume24hUsd: md.total_volume?.usd ?? null,
-    high24hUsd: md.high_24h?.usd ?? null,
-    low24hUsd: md.low_24h?.usd ?? null,
-    homepage: json.links?.homepage?.[0] || null,
+  const json2 = await res2.json();
+  const attr = json2?.data?.attributes || {};
+  const result2 = {
+    id: attr.coingecko_coin_id || null,
+    symbol: (attr.symbol || '').toUpperCase(),
+    name: attr.name || '',
+    image: attr.image_url || null,
+    description: '',
+    categories: ['Solana On-Chain'],
+    priceUsd: attr.price_usd != null ? Number(attr.price_usd) : null,
+    priceNgn: null,
+    change24h: null,
+    marketCapUsd: attr.fdv_usd != null ? Number(attr.fdv_usd) : (attr.market_cap_usd != null ? Number(attr.market_cap_usd) : null),
+    volume24hUsd: attr.volume_usd?.h24 != null ? Number(attr.volume_usd.h24) : null,
+    high24hUsd: null,
+    low24hUsd: null,
+    homepage: null,
   };
-
-  infoCache.set(mint, { ts: Date.now(), data: result });
-  return result;
+  infoCache.set(mint, { ts: Date.now(), data: result2 });
+  return result2;
 }
 
 /**
@@ -72,7 +100,7 @@ export async function fetchTokenDetailByMint(mintAddress) {
  * @param {string} coinId - CoinGecko coin ID (e.g. 'solana', 'usd-coin')
  * @param {'1' | '7' | '30' | '365'} days
  */
-export async function fetchTokenChart(coinId, days = '7') {
+export async function fetchTokenChart(coinId, days = '1') {
   if (!coinId) return [];
   const cacheKey = `${coinId}:${days}`;
   const cached = chartCache.get(cacheKey);

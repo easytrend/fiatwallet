@@ -21,7 +21,7 @@ export default function TokenDetailModal({ token, onClose, onSend, onSwap }) {
   const [loadingInfo, setLoadingInfo] = useState(true);
   const [infoError, setInfoError] = useState(null);
 
-  const [days, setDays] = useState('7');
+  const [days, setDays] = useState('1');
   const [chartPoints, setChartPoints] = useState([]);
   const [loadingChart, setLoadingChart] = useState(false);
   const [copiedMint, setCopiedMint] = useState(false);
@@ -53,10 +53,12 @@ export default function TokenDetailModal({ token, onClose, onSend, onSwap }) {
     setLoadingChart(true);
     fetchTokenChart(detail.id, days)
       .then((pts) => {
-        if (!cancelled) setChartPoints(pts);
+        if (!cancelled && Array.isArray(pts) && pts.length > 0) {
+          setChartPoints(pts);
+        }
       })
       .catch(() => {
-        if (!cancelled) setChartPoints([]);
+        // Keep existing chart points on transient error instead of breaking UI
       })
       .finally(() => {
         if (!cancelled) setLoadingChart(false);
@@ -221,12 +223,8 @@ export default function TokenDetailModal({ token, onClose, onSend, onSwap }) {
             </div>
           </div>
 
-          {loadingChart || loadingInfo ? (
-            <div style={{ height: '110px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', color: 'rgba(255,255,255,0.45)' }}>
-              Loading chart...
-            </div>
-          ) : svgData ? (
-            <svg viewBox="0 0 320 110" style={{ width: '100%', height: '110px', display: 'block' }}>
+          {svgData ? (
+            <svg viewBox="0 0 320 110" style={{ width: '100%', height: '110px', display: 'block', opacity: loadingChart ? 0.55 : 1, transition: 'opacity 0.15s' }}>
               <defs>
                 <linearGradient id="cgAreaGrad" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor={strokeColor} stopOpacity="0.28" />
@@ -236,6 +234,10 @@ export default function TokenDetailModal({ token, onClose, onSend, onSwap }) {
               <path d={svgData.areaPath} fill="url(#cgAreaGrad)" />
               <path d={svgData.linePath} fill="none" stroke={strokeColor} strokeWidth="2.2" strokeLinejoin="round" />
             </svg>
+          ) : (loadingChart || loadingInfo) ? (
+            <div style={{ height: '110px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', color: 'rgba(255,255,255,0.45)' }}>
+              Loading chart...
+            </div>
           ) : (
             <div style={{ height: '110px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', color: 'rgba(255,255,255,0.4)' }}>
               {infoError ? 'Chart unavailable for this token' : 'No historical chart data'}
