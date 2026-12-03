@@ -724,21 +724,6 @@ function AssetRow({ asset, onSelect, hideBalance }) {
           {hideBalance ? '***' : `$${usdValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
         </div>
       </div>
-
-      {detailToken && (
-        <TokenDetailModal
-          token={detailToken}
-          onClose={() => setDetailToken(null)}
-          onSend={(t) => {
-            if (onSelectToken) onSelectToken(t.symbol);
-            onNavigateTab('send');
-          }}
-          onSwap={(t) => {
-            if (onSelectToken) onSelectToken(t.symbol);
-            onNavigateTab('swap');
-          }}
-        />
-      )}
     </div>
   );
 }
