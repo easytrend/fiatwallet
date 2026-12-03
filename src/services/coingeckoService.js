@@ -9,6 +9,31 @@
 const CG_BASE = 'https://api.coingecko.com/api/v3';
 const SOL_MINT = 'So11111111111111111111111111111111111111112';
 
+const KNOWN_MINT_TO_CG_ID = {
+  [SOL_MINT]: 'solana',
+  'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v': 'usd-coin',
+  'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB': 'tether',
+  'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263': 'bonk',
+  'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN': 'jupiter-exchange-solana',
+  '4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R': 'raydium',
+  'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm': 'dogwifcoin',
+  'HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3': 'pyth-network',
+};
+
+export function getKnownCoinIdByMint(mintAddress) {
+  return KNOWN_MINT_TO_CG_ID[(mintAddress || '').trim()] || null;
+}
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = 5000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const infoCache = new Map();
 const chartCache = new Map();
 const CACHE_TTL_MS = 120_000;
@@ -42,7 +67,7 @@ export async function fetchTokenDetailByMint(mintAddress) {
         ? `${CG_BASE}/coins/solana?localization=false&tickers=false&community_data=false&developer_data=false`
         : `${CG_BASE}/coins/solana/contract/${mint}?localization=false&tickers=false&community_data=false&developer_data=false`;
 
-    const res = await fetch(url, { headers: getHeaders() });
+    const res = await fetchWithTimeout(url, { headers: getHeaders() }, 5000);
     if (res.ok) {
       const json = await res.json();
       const md = json.market_data || {};
@@ -69,7 +94,7 @@ export async function fetchTokenDetailByMint(mintAddress) {
 
   // 2. Fallback to CoinGecko Onchain (GeckoTerminal) for long-tail Solana tokens
   const onchainUrl = `${CG_BASE}/onchain/networks/solana/tokens/${mint}`;
-  const res2 = await fetch(onchainUrl, { headers: getHeaders() });
+  const res2 = await fetchWithTimeout(onchainUrl, { headers: getHeaders() }, 5000);
   if (!res2.ok) {
     throw new Error(`CoinGecko info error (${res2.status})`);
   }
@@ -109,7 +134,7 @@ export async function fetchTokenChart(coinId, days = '1') {
   }
 
   const url = `${CG_BASE}/coins/${encodeURIComponent(coinId)}/market_chart?vs_currency=usd&days=${days}`;
-  const res = await fetch(url, { headers: getHeaders() });
+  const res = await fetchWithTimeout(url, { headers: getHeaders() }, 5000);
   if (!res.ok) {
     throw new Error(`CoinGecko chart error (${res.status})`);
   }

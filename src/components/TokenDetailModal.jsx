@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { fetchTokenDetailByMint, fetchTokenChart } from '../services/coingeckoService';
+import { fetchTokenDetailByMint, fetchTokenChart, getKnownCoinIdByMint } from '../services/coingeckoService';
 
 const TIMEFRAMES = [
   { label: '24H', days: '1' },
@@ -27,6 +27,7 @@ export default function TokenDetailModal({ token, onClose, onSend, onSwap }) {
   const [copiedMint, setCopiedMint] = useState(false);
 
   const mint = token?.mint || 'So11111111111111111111111111111111111111112';
+  const effectiveCoinId = detail?.id || getKnownCoinIdByMint(mint);
 
   useEffect(() => {
     let cancelled = false;
@@ -48,10 +49,10 @@ export default function TokenDetailModal({ token, onClose, onSend, onSwap }) {
   }, [mint]);
 
   useEffect(() => {
-    if (!detail?.id) return;
+    if (!effectiveCoinId) return;
     let cancelled = false;
     setLoadingChart(true);
-    fetchTokenChart(detail.id, days)
+    fetchTokenChart(effectiveCoinId, days)
       .then((pts) => {
         if (!cancelled && Array.isArray(pts) && pts.length > 0) {
           setChartPoints(pts);
@@ -66,7 +67,7 @@ export default function TokenDetailModal({ token, onClose, onSend, onSwap }) {
     return () => {
       cancelled = true;
     };
-  }, [detail?.id, days]);
+  }, [effectiveCoinId, days]);
 
   const svgData = useMemo(() => {
     if (!chartPoints || chartPoints.length < 2) return null;
@@ -234,7 +235,7 @@ export default function TokenDetailModal({ token, onClose, onSend, onSwap }) {
               <path d={svgData.areaPath} fill="url(#cgAreaGrad)" />
               <path d={svgData.linePath} fill="none" stroke={strokeColor} strokeWidth="2.2" strokeLinejoin="round" />
             </svg>
-          ) : (loadingChart || loadingInfo) ? (
+          ) : loadingChart ? (
             <div style={{ height: '110px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '12px', color: 'rgba(255,255,255,0.45)' }}>
               Loading chart...
             </div>
