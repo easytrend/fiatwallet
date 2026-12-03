@@ -9,6 +9,25 @@ const KNOWN_LOGOS = {
   SOL:  'https://raw.githubusercontent.com/solana-labs/token-list/main/assets/mainnet/So11111111111111111111111111111111111111112/logo.png',
 };
 
+function getCurrencySymbol(code) {
+  const map = {
+    USD: '$',
+    NGN: '₦',
+    EUR: '€',
+    GBP: '£',
+    JPY: '¥',
+    INR: '₹',
+    GHS: '₵',
+    KES: 'KSh ',
+    ZAR: 'R',
+    BRL: 'R$',
+    CAD: 'CA$',
+    AUD: 'A$',
+    AED: 'AED ',
+  };
+  return map[String(code || 'USD').toUpperCase()] || '$';
+}
+
 // ── SVG icons for each feature ───────────────────────────────────────────────
 
 function IconP2P() {
@@ -300,7 +319,7 @@ export default function NativeWalletHome({
           </button>
         </div>
 
-        {/* Primary value in USD */}
+        {/* Primary value in selected currency */}
         <div style={{
           fontSize:      '36px',
           fontWeight:    '800',
@@ -313,33 +332,16 @@ export default function NativeWalletHome({
             '***'
           ) : (
             <>
-              <span style={{ fontSize: '22px', fontWeight: '600', color: 'var(--text2)', verticalAlign: 'super', marginRight: '2px' }}>$</span>
-              {totalPortfolioUSD.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              <span style={{ fontSize: '22px', fontWeight: '600', color: 'var(--text2)', verticalAlign: 'super', marginRight: '2px' }}>
+                {getCurrencySymbol(currency)}
+              </span>
+              {fiatValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
             </>
           )}
         </div>
         <div style={{ fontSize: '12px', color: 'var(--text3)', fontWeight: '500', marginBottom: '4px' }}>
-          USD
+          {currency || 'USD'}
         </div>
-
-        {/* Local currency equivalent — only shown if not USD */}
-        {currency && currency !== 'USD' && (
-          <div style={{
-            fontSize:   '13px',
-            color:      'var(--text2, rgba(240,246,255,0.65))',
-            fontWeight: '500',
-            marginTop:  '2px',
-          }}>
-            {hideBalance ? (
-              '≈ ***'
-            ) : (
-              <>
-                ≈ {currency === 'NGN' ? '₦' : currency === 'GBP' ? '£' : currency === 'EUR' ? '€' : '$'}
-                {fiatValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} {currency}
-              </>
-            )}
-          </div>
-        )}
 
         {/* ── ACTION BUTTONS ROW (Send, Receive, Swap, History) ── */}
         <div style={{
@@ -581,6 +583,8 @@ export default function NativeWalletHome({
           <AssetRow
             asset={solToken}
             hideBalance={hideBalance}
+            currency={currency}
+            currRate={currRate}
             onSelect={() => setDetailToken(solToken)}
           />
 
@@ -588,6 +592,8 @@ export default function NativeWalletHome({
           <AssetRow
             asset={usdcToken}
             hideBalance={hideBalance}
+            currency={currency}
+            currRate={currRate}
             onSelect={() => setDetailToken(usdcToken)}
           />
 
@@ -595,6 +601,8 @@ export default function NativeWalletHome({
           <AssetRow
             asset={usdtToken}
             hideBalance={hideBalance}
+            currency={currency}
+            currRate={currRate}
             onSelect={() => setDetailToken(usdtToken)}
           />
 
@@ -604,6 +612,8 @@ export default function NativeWalletHome({
               key={t.mint || t.symbol || idx}
               asset={t}
               hideBalance={hideBalance}
+              currency={currency}
+              currRate={currRate}
               onSelect={() => setDetailToken(t)}
             />
           ))}
@@ -654,8 +664,10 @@ export default function NativeWalletHome({
 }
 
 // ── AssetRow sub-component ───────────────────────────────────────────────────
-function AssetRow({ asset, onSelect, hideBalance }) {
+function AssetRow({ asset, onSelect, hideBalance, currency = 'USD', currRate = 1 }) {
   const usdValue = (asset.balance || 0) * (asset.price || 0);
+  const displayValue = usdValue * (currRate || 1);
+  const sym = getCurrencySymbol(currency);
 
   return (
     <div
@@ -712,7 +724,7 @@ function AssetRow({ asset, onSelect, hideBalance }) {
           {hideBalance ? '***' : parseFloat((asset.balance || 0).toFixed(4))}
         </div>
         <div style={{ fontSize: '11px', color: 'var(--text2, rgba(240,246,255,0.55))' }}>
-          {hideBalance ? '***' : `$${usdValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+          {hideBalance ? '***' : `${sym}${displayValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
         </div>
       </div>
     </div>

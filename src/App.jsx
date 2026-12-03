@@ -791,7 +791,19 @@ export default function App() {
   const [toast, setToast] = useState(null); // { type, title, message, link }
   const [rentFeeInfo, setRentFeeInfo] = useState(null); // null | 'network' | 'rent'
   const [amount, setAmount] = useState('');
-  const [currency, setCurrency] = useState('USD');
+  const [currency, setCurrencyState] = useState(() => {
+    try {
+      return localStorage.getItem('fiatwallet_preferred_currency') || 'USD';
+    } catch (_) {
+      return 'USD';
+    }
+  });
+  const setCurrency = useCallback((nextCurr) => {
+    setCurrencyState(nextCurr);
+    try {
+      localStorage.setItem('fiatwallet_preferred_currency', nextCurr);
+    } catch (_) {}
+  }, []);
   const [token, setToken] = useState('');
   const [bulkToken, setBulkToken] = useState('SOL');
   const [tokenModalTarget, setTokenModalTarget] = useState('single'); // 'single' | 'bulk'
