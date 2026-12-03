@@ -13,7 +13,8 @@ export default function WalletMenuDrawer({
   onOpenBankDetails,
   onOpenSecurity,
   onOpenTerms,
-  onOpenSupportChat,
+  currency = 'USD',
+  onChangeCurrency,
   onLock,
   onLogout,
 }) {
@@ -379,43 +380,60 @@ export default function WalletMenuDrawer({
           {/* Divider */}
           <div style={{ margin: '12px 0 8px 0', borderTop: '1px solid rgba(255, 255, 255, 0.06)' }} />
 
-          {/* 6. Support Chat */}
-          <button
-            onClick={() => { onClose(); onOpenSupportChat(); }}
+          {/* 6. Preferred Currency (CoinGecko Supported) */}
+          <div
             style={{
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
               width: '100%',
               padding: '11px 12px',
-              background: 'transparent',
-              border: 'none',
               borderRadius: '10px',
               color: 'white',
               fontSize: '13px',
               fontWeight: '500',
-              cursor: 'pointer',
-              textAlign: 'left',
-              transition: 'background 0.15s ease',
             }}
-            onMouseEnter={e => { e.currentTarget.style.background = 'rgba(255, 255, 255, 0.04)'; }}
-            onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '11px' }}>
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                <circle cx="12" cy="12" r="10" />
+                <line x1="2" y1="12" x2="22" y2="12" />
+                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
               </svg>
               <div>
                 <div style={{ color: 'white', fontWeight: '600', fontSize: '13px' }}>
-                  Live Support Chat
+                  Currency
                 </div>
                 <div style={{ fontSize: '11px', color: 'var(--text3, #94a3b8)', marginTop: '1px' }}>
-                  In-app help &amp; ticket assistance
+                  Display &amp; CoinGecko rates
                 </div>
               </div>
             </div>
-            <span style={{ color: '#64748b', fontSize: '13px' }}>→</span>
-          </button>
+            <select
+              value={currency}
+              onChange={(e) => {
+                if (onChangeCurrency) onChangeCurrency(e.target.value);
+              }}
+              aria-label="Select preferred currency"
+              style={{
+                background: 'rgba(255, 255, 255, 0.08)',
+                border: '1px solid rgba(255, 255, 255, 0.14)',
+                borderRadius: '8px',
+                color: '#a3e635',
+                fontSize: '12px',
+                fontWeight: '700',
+                padding: '5px 8px',
+                cursor: 'pointer',
+                outline: 'none',
+              }}
+            >
+              {['USD', 'NGN', 'EUR', 'GBP', 'CAD', 'GHS', 'KES', 'ZAR', 'JPY', 'AUD', 'AED', 'INR', 'BRL'].map((c) => (
+                <option key={c} value={c} style={{ background: '#0b1426', color: 'white' }}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </div>
 
           {/* Clean Community Social Channels */}
           <div style={{ padding: '6px 12px 2px 12px' }}>

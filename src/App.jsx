@@ -3247,10 +3247,8 @@ export default function App() {
         onOpenBankDetails={() => setShowBankDetailsModal(true)}
         onOpenSecurity={() => setShowSecurityModal(true)}
         onOpenTerms={() => setShowTermsModal(true)}
-        onOpenSupportChat={() => {
-          const chatBtn = document.querySelector('.sc-trigger-btn');
-          if (chatBtn) chatBtn.click();
-        }}
+        currency={currency}
+        onChangeCurrency={setCurrency}
         onLock={handleDisconnect}
         onLogout={handlePromptLogout}
       />
