@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import fiatpayLogo from '../assets/fiatpay.png';
 import { TOKENS, KNOWN_MINTS } from '../data/tokens';
+import TokenDetailModal from './TokenDetailModal';
 
 const KNOWN_LOGOS = {
   USDC: 'https://raw.githubusercontent.com/solana-labs/token-list/main/assets/mainnet/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v/logo.png',
@@ -86,6 +87,7 @@ export default function NativeWalletHome({
   onSelectToken,
 }) {
   const [showAllAssets, setShowAllAssets] = useState(false);
+  const [detailToken, setDetailToken] = useState(null);
   const [hideBalance, setHideBalance] = useState(() => {
     try {
       return localStorage.getItem('fiat_hide_balance') === 'true';
@@ -611,10 +613,7 @@ export default function NativeWalletHome({
               key={t.mint || t.symbol || idx}
               asset={t}
               hideBalance={hideBalance}
-              onSelect={() => {
-                if (onSelectToken) onSelectToken(t.symbol);
-                onNavigateTab('send');
-              }}
+              onSelect={() => setDetailToken(t)}
             />
           ))}
 
@@ -644,6 +643,21 @@ export default function NativeWalletHome({
           )}
         </div>
       </div>
+
+      {detailToken && (
+        <TokenDetailModal
+          token={detailToken}
+          onClose={() => setDetailToken(null)}
+          onSend={(t) => {
+            if (onSelectToken) onSelectToken(t.symbol);
+            onNavigateTab('send');
+          }}
+          onSwap={(t) => {
+            if (onSelectToken) onSelectToken(t.symbol);
+            onNavigateTab('swap');
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -710,6 +724,21 @@ function AssetRow({ asset, onSelect, hideBalance }) {
           {hideBalance ? '***' : `$${usdValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
         </div>
       </div>
+
+      {detailToken && (
+        <TokenDetailModal
+          token={detailToken}
+          onClose={() => setDetailToken(null)}
+          onSend={(t) => {
+            if (onSelectToken) onSelectToken(t.symbol);
+            onNavigateTab('send');
+          }}
+          onSwap={(t) => {
+            if (onSelectToken) onSelectToken(t.symbol);
+            onNavigateTab('swap');
+          }}
+        />
+      )}
     </div>
   );
 }
