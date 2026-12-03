@@ -581,30 +581,21 @@ export default function NativeWalletHome({
           <AssetRow
             asset={solToken}
             hideBalance={hideBalance}
-            onSelect={() => {
-              if (onSelectToken) onSelectToken('SOL');
-              onNavigateTab('send');
-            }}
+            onSelect={() => setDetailToken(solToken)}
           />
 
           {/* 2. USDC */}
           <AssetRow
             asset={usdcToken}
             hideBalance={hideBalance}
-            onSelect={() => {
-              if (onSelectToken) onSelectToken('USDC');
-              onNavigateTab('send');
-            }}
+            onSelect={() => setDetailToken(usdcToken)}
           />
 
           {/* 3. USDT */}
           <AssetRow
             asset={usdtToken}
             hideBalance={hideBalance}
-            onSelect={() => {
-              if (onSelectToken) onSelectToken('USDT');
-              onNavigateTab('send');
-            }}
+            onSelect={() => setDetailToken(usdtToken)}
           />
 
           {/* Expandable Other Tokens */}
