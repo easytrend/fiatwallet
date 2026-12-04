@@ -9,5 +9,11 @@
     { "source": "/api/leaderboard_claim", "destination": "/api/leaderboard?action=claim" },
     { "source": "/api/test_alert", "destination": "/api/paj_webhook?action=test_alert" },
     { "source": "/api/report_error", "destination": "/api/paj_webhook?action=report_error" }
+  ],
+  "crons": [
+    {
+      "path": "/api/paj_webhook?action=reconcile_offramps",
+      "schedule": "*/5 * * * *"
+    }
   ]
 }
