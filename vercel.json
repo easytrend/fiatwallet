@@ -13,7 +13,7 @@
   "crons": [
     {
       "path": "/api/paj_webhook?action=reconcile_offramps",
-      "schedule": "*/5 * * * *"
+      "schedule": "0 0 * * *"
     }
   ]
 }
