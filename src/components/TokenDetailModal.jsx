@@ -323,7 +323,6 @@ export default function TokenDetailModal({ token, onClose, onSend, onSwap }) {
           </button>
           <button
             onClick={() => {
-              onClose();
               if (onSwap) onSwap(token);
             }}
             style={{
