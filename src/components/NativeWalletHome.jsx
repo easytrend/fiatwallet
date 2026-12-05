@@ -625,7 +625,7 @@ export default function NativeWalletHome({
                   </div>
       </div>
 
-      {showAllTokensPage && (
+      {showAllTokensPage && isActiveTab && (
         <div
           onClick={() => setShowAllTokensPage(false)}
           style={{
