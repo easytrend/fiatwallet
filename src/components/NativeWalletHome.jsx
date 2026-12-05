@@ -716,7 +716,7 @@ function AssetRow({ asset, onSelect, hideBalance, currency = 'USD', currRate = 1
           <div style={{ fontWeight: '700', fontSize: '14px', color: 'white' }}>
             {asset.symbol}
           </div>
-          <div style={{ fontSize: '11px', color: 'var(--text3, rgba(240,246,255,0.55))' }}>
+          <div style={{ fontSize: '11.5px', fontWeight: '600', color: '#a3e635', marginTop: '1px' }}>
             {formattedUnitPrice}
           </div>
         </div>
