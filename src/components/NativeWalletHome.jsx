@@ -91,6 +91,7 @@ function ClaimSolLogo() {
 
 export default function NativeWalletHome({
   walletAddress,
+  isActiveTab = true,
   isInternal,
   walletTokenList,
   solBalance,
