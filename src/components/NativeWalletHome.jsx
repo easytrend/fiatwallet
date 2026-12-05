@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import fiatpayLogo from '../assets/fiatpay.png';
 import { TOKENS, KNOWN_MINTS } from '../data/tokens';
 import TokenDetailModal from './TokenDetailModal';
