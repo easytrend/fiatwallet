@@ -105,7 +105,7 @@ export default function NativeWalletHome({
   walletLoading,
   onSelectToken,
 }) {
-  const [showAllAssets, setShowAllAssets] = useState(false);
+  const [showAllTokensPage, setShowAllTokensPage] = useState(false);
   const [detailToken, setDetailToken] = useState(null);
   const [hideBalance, setHideBalance] = useState(() => {
     try {
@@ -573,9 +573,24 @@ export default function NativeWalletHome({
           }}>
             Assets
           </span>
-          <span style={{ fontSize: '11px', color: 'var(--text3)' }}>
-            Solana Network
-          </span>
+          <button
+            onClick={() => setShowAllTokensPage(true)}
+            title="View all available tokens"
+            aria-label="View all available tokens"
+            style={{
+              background: 'rgba(255,255,255,0.06)',
+              border: '1px solid rgba(255,255,255,0.1)',
+              borderRadius: '8px',
+              color: '#a3e635',
+              fontSize: '13px',
+              fontWeight: '800',
+              padding: '2px 9px',
+              cursor: 'pointer',
+              lineHeight: 1.3,
+            }}
+          >
+            &gt;
+          </button>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -606,44 +621,71 @@ export default function NativeWalletHome({
             onSelect={() => setDetailToken(usdtToken)}
           />
 
-          {/* Expandable Other Tokens */}
-          {showAllAssets && moreTokens.map((t, idx) => (
-            <AssetRow
-              key={t.mint || t.symbol || idx}
-              asset={t}
-              hideBalance={hideBalance}
-              currency={currency}
-              currRate={currRate}
-              onSelect={() => setDetailToken(t)}
-            />
-          ))}
-
-          {/* Show / Hide All Assets Toggle */}
-          {moreTokens.length > 0 && (
-            <button
-              onClick={() => setShowAllAssets(!showAllAssets)}
-              style={{
-                width:        '100%',
-                padding:      '12px',
-                background:   'rgba(255,255,255,0.03)',
-                border:       '1px solid var(--border, rgba(255,255,255,0.08))',
-                borderRadius: '14px',
-                color:        'var(--text2, rgba(240,246,255,0.6))',
-                fontSize:     '12px',
-                fontWeight:   '600',
-                cursor:       'pointer',
-                textAlign:    'center',
-                transition:   'background 0.2s',
-                marginTop:    '4px',
-              }}
-            >
-              {showAllAssets
-                ? '▲ Hide additional tokens'
-                : `▼ View more tokens (${moreTokens.length})`}
-            </button>
-          )}
-        </div>
+                  </div>
       </div>
+
+      {showAllTokensPage && (
+        <div
+          onClick={() => setShowAllTokensPage(false)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9998,
+            background: 'rgba(5, 11, 20, 0.88)',
+            backdropFilter: 'blur(8px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '420px',
+              maxHeight: '85vh',
+              overflowY: 'auto',
+              background: '#0b1426',
+              border: '1px solid rgba(255,255,255,0.1)',
+              borderRadius: '22px',
+              padding: '20px',
+              color: 'white',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+              <div style={{ fontSize: '16px', fontWeight: '800' }}>All Available Tokens</div>
+              <button
+                onClick={() => setShowAllTokensPage(false)}
+                style={{
+                  background: 'rgba(255,255,255,0.08)',
+                  border: 'none',
+                  borderRadius: '50%',
+                  width: '30px',
+                  height: '30px',
+                  color: 'white',
+                  cursor: 'pointer',
+                  fontSize: '14px',
+                }}
+              >
+                ✕
+              </button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {[solToken, usdcToken, usdtToken, ...moreTokens].map((t, idx) => (
+                <AssetRow
+                  key={t.mint || t.symbol || idx}
+                  asset={t}
+                  hideBalance={hideBalance}
+                  currency={currency}
+                  currRate={currRate}
+                  onSelect={() => setDetailToken(t)}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {detailToken && (
         <TokenDetailModal
