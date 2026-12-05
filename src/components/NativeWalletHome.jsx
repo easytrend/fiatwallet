@@ -108,6 +108,53 @@ export default function NativeWalletHome({
 }) {
   const [showAllTokensPage, setShowAllTokensPage] = useState(false);
   const [detailToken, setDetailToken] = useState(null);
+  const [tokenChanges24h, setTokenChanges24h] = useState({});
+
+  useEffect(() => {
+    let cancelled = false;
+    const SOL_MINT = 'So11111111111111111111111111111111111111112';
+    const extraMints = (walletTokenList || [])
+      .map(t => t.mint)
+      .filter(Boolean)
+      .slice(0, 25);
+    const mints = Array.from(new Set([SOL_MINT, ...extraMints]));
+
+    const fetchChanges = async () => {
+      try {
+        const res = await fetch(`https://api.dexscreener.com/latest/dex/tokens/${mints.join(',')}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const bestByMint = {};
+        for (const pair of data?.pairs || []) {
+          if (pair.chainId !== 'solana') continue;
+          const addr = pair.baseToken?.address;
+          const h24 = pair.priceChange?.h24;
+          if (!addr || typeof h24 !== 'number') continue;
+          const liq = pair.liquidity?.usd || 0;
+          if (!bestByMint[addr] || liq > bestByMint[addr].liq) {
+            bestByMint[addr] = { h24, liq };
+          }
+        }
+        if (!cancelled) {
+          const next = {};
+          for (const [addr, info] of Object.entries(bestByMint)) {
+            next[addr] = info.h24;
+          }
+          if (typeof bestByMint[SOL_MINT]?.h24 === 'number') {
+            next.SOL = bestByMint[SOL_MINT].h24;
+          }
+          setTokenChanges24h(next);
+        }
+      } catch (_) {}
+    };
+
+    fetchChanges();
+    const id = setInterval(fetchChanges, 30000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, [walletTokenList]);
   const [hideBalance, setHideBalance] = useState(() => {
     try {
       return localStorage.getItem('fiat_hide_balance') === 'true';
@@ -159,7 +206,8 @@ export default function NativeWalletHome({
     price:    liveSolPrice || 150,
     logoURI:  KNOWN_LOGOS.SOL,
     mint:     null,
-  }), [solBalance, liveSolPrice]);
+    change24h: tokenChanges24h.SOL ?? null,
+  }), [solBalance, liveSolPrice, tokenChanges24h]);
 
   const moreTokens = useMemo(() => {
     if (!walletTokenList) return [];
@@ -177,6 +225,7 @@ export default function NativeWalletHome({
           price: price,
           logoURI: logoURI,
           mint: t.mint || null,
+          change24h: t.mint ? (tokenChanges24h[t.mint] ?? null) : null,
         };
       })
       .sort((a, b) => {
@@ -185,7 +234,7 @@ export default function NativeWalletHome({
         if (bBal !== aBal) return bBal - aBal;
         return a.symbol.localeCompare(b.symbol);
       });
-  }, [walletTokenList, liveRates]);
+  }, [walletTokenList, liveRates, tokenChanges24h]);
 
   // ── Portfolio in USD (not USDC label) ───────────────────────────────────
   const totalPortfolioUSD = useMemo(() => {
@@ -759,8 +808,15 @@ function AssetRow({ asset, onSelect, hideBalance, currency = 'USD', currRate = 1
           <div style={{ fontWeight: '700', fontSize: '14px', color: 'white' }}>
             {asset.symbol}
           </div>
-          <div style={{ fontSize: '11.5px', fontWeight: '600', color: '#a3e635', marginTop: '1px' }}>
-            {formattedUnitPrice}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '1px' }}>
+            <span style={{ fontSize: '11.5px', fontWeight: '600', color: 'var(--text2, rgba(240,246,255,0.65))' }}>
+              {formattedUnitPrice}
+            </span>
+            {typeof asset.change24h === 'number' && !Number.isNaN(asset.change24h) && (
+              <span style={{ fontSize: '10.5px', fontWeight: '700', color: asset.change24h >= 0 ? '#4ade80' : '#f87171' }}>
+                {asset.change24h >= 0 ? '+' : ''}{asset.change24h.toFixed(2)}%
+              </span>
+            )}
           </div>
         </div>
       </div>
