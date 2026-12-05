@@ -687,7 +687,7 @@ export default function NativeWalletHome({
         </div>
       )}
 
-      {detailToken && (
+      {detailToken && isActiveTab && (
         <TokenDetailModal
           token={detailToken}
           onClose={() => setDetailToken(null)}

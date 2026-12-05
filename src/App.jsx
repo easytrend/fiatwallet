@@ -2258,6 +2258,7 @@ export default function App() {
           <div className="card-body" style={{ padding: '4px 0' }}>
             <NativeWalletHome
               walletAddress={effectivePublicKey?.toBase58()}
+              isActiveTab={activeTab === 'wallet'}
               isInternal={internalWallet.isActive}
               walletTokenList={walletTokenList}
               solBalance={solBalance}
