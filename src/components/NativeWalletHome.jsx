@@ -117,7 +117,9 @@ export default function NativeWalletHome({
       .map(t => t.mint)
       .filter(Boolean)
       .slice(0, 25);
-    const mints = Array.from(new Set([SOL_MINT, ...extraMints]));
+    const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+    const USDT_MINT = 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB';
+    const mints = Array.from(new Set([SOL_MINT, USDC_MINT, USDT_MINT, ...extraMints]));
 
     const fetchChanges = async () => {
       try {
@@ -184,8 +186,9 @@ export default function NativeWalletHome({
       price:    found?.price    || 1.0,
       logoURI:  found?.logoURI  || KNOWN_LOGOS.USDC,
       mint:     found?.mint     || 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+      change24h: tokenChanges24h[found?.mint || 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'] ?? null,
     };
-  }, [walletTokenList]);
+  }, [walletTokenList, tokenChanges24h]);
 
   const usdtToken = useMemo(() => {
     const found = walletTokenList?.find(t => t.symbol === 'USDT');
@@ -196,8 +199,9 @@ export default function NativeWalletHome({
       price:    found?.price    || 1.0,
       logoURI:  found?.logoURI  || KNOWN_LOGOS.USDT,
       mint:     found?.mint     || 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB',
+      change24h: tokenChanges24h[found?.mint || 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB'] ?? null,
     };
-  }, [walletTokenList]);
+  }, [walletTokenList, tokenChanges24h]);
 
   const solToken = useMemo(() => ({
     symbol:   'SOL',
