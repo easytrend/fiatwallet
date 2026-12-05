@@ -145,6 +145,20 @@ export default function NativeWalletHome({
           if (typeof bestByMint[SOL_MINT]?.h24 === 'number') {
             next.SOL = bestByMint[SOL_MINT].h24;
           }
+          if (typeof next[USDC_MINT] !== 'number' || typeof next[USDT_MINT] !== 'number') {
+            try {
+              const cgRes = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=usd-coin,tether&vs_currencies=usd&include_24hr_change=true');
+              if (cgRes.ok) {
+                const cg = await cgRes.json();
+                if (typeof next[USDC_MINT] !== 'number' && typeof cg['usd-coin']?.usd_24h_change === 'number') {
+                  next[USDC_MINT] = cg['usd-coin'].usd_24h_change;
+                }
+                if (typeof next[USDT_MINT] !== 'number' && typeof cg['tether']?.usd_24h_change === 'number') {
+                  next[USDT_MINT] = cg['tether'].usd_24h_change;
+                }
+              }
+            } catch (_) {}
+          }
           setTokenChanges24h(next);
         }
       } catch (_) {}
