@@ -112,41 +112,48 @@ export default function NativeWalletHome({
 
   useEffect(() => {
     let cancelled = false;
-    const SOL_MINT = 'So11111111111111111111111111111111111111112';
     const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
     const USDT_MINT = 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB';
     const extraMints = (walletTokenList || [])
       .map(t => t.mint)
       .filter(Boolean)
-      .slice(0, 25);
-    const mints = Array.from(new Set([SOL_MINT, ...extraMints]));
+      .slice(0, 30);
+    const mints = Array.from(new Set([USDC_MINT, USDT_MINT, ...extraMints]));
 
     const fetchChanges = async () => {
       try {
-        const res = await fetch(`https://api.dexscreener.com/latest/dex/tokens/${mints.join(',')}`);
-        if (!res.ok) return;
-        const data = await res.json();
-        const bestByMint = {};
-        for (const pair of data?.pairs || []) {
-          if (pair.chainId !== 'solana') continue;
-          const addr = pair.baseToken?.address;
-          const h24 = pair.priceChange?.h24;
-          if (!addr || typeof h24 !== 'number') continue;
-          const liq = pair.liquidity?.usd || 0;
-          if (!bestByMint[addr] || liq > bestByMint[addr].liq) {
-            bestByMint[addr] = { h24, liq };
+        const next = {};
+        const [solCgRes, tokCgRes] = await Promise.all([
+          fetch('https://api.coingecko.com/api/v3/simple/price?ids=solana,usd-coin,tether&vs_currencies=usd&include_24hr_change=true'),
+          mints.length > 0
+            ? fetch(`https://api.coingecko.com/api/v3/simple/token_price/solana?contract_addresses=${mints.join(',')}&vs_currencies=usd&include_24hr_change=true`)
+            : Promise.resolve(null),
+        ]);
+
+        if (solCgRes?.ok) {
+          const cg = await solCgRes.json();
+          if (typeof cg.solana?.usd_24h_change === 'number') {
+            next.SOL = cg.solana.usd_24h_change;
+          }
+          if (typeof cg['usd-coin']?.usd_24h_change === 'number') {
+            next[USDC_MINT] = cg['usd-coin'].usd_24h_change;
+          }
+          if (typeof cg.tether?.usd_24h_change === 'number') {
+            next[USDT_MINT] = cg.tether.usd_24h_change;
           }
         }
+
+        if (tokCgRes?.ok) {
+          const tokData = await tokCgRes.json();
+          for (const mint of mints) {
+            const entry = tokData[mint] || tokData[mint.toLowerCase()];
+            if (typeof entry?.usd_24h_change === 'number') {
+              next[mint] = entry.usd_24h_change;
+            }
+          }
+        }
+
         if (!cancelled) {
-          const next = {};
-          for (const [addr, info] of Object.entries(bestByMint)) {
-            next[addr] = info.h24;
-          }
-          if (typeof bestByMint[SOL_MINT]?.h24 === 'number') {
-            next.SOL = bestByMint[SOL_MINT].h24;
-          }
-          if (typeof next[USDC_MINT] !== 'number') next[USDC_MINT] = 0;
-          if (typeof next[USDT_MINT] !== 'number') next[USDT_MINT] = 0;
           setTokenChanges24h(next);
         }
       } catch (_) {}
