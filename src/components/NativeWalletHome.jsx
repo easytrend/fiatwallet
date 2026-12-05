@@ -670,7 +670,7 @@ function AssetRow({ asset, onSelect, hideBalance, currency = 'USD', currRate = 1
   const unitPrice = (asset.price || 0) * (currRate || 1);
   const sym = getCurrencySymbol(currency);
   const formattedUnitPrice = unitPrice > 0
-    ? `${sym}${unitPrice.toLocaleString(undefined, { minimumFractionDigits: unitPrice < 1 ? 4 : 2, maximumFractionDigits: unitPrice < 0.01 ? 6 : 2 })}`
+    ? `${sym}${unitPrice.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: unitPrice < 0.01 ? 6 : (unitPrice < 1 ? 4 : 2) })}`
     : asset.name;
 
   return (
