@@ -667,7 +667,11 @@ export default function NativeWalletHome({
 function AssetRow({ asset, onSelect, hideBalance, currency = 'USD', currRate = 1 }) {
   const usdValue = (asset.balance || 0) * (asset.price || 0);
   const displayValue = usdValue * (currRate || 1);
+  const unitPrice = (asset.price || 0) * (currRate || 1);
   const sym = getCurrencySymbol(currency);
+  const formattedUnitPrice = unitPrice > 0
+    ? `${sym}${unitPrice.toLocaleString(undefined, { minimumFractionDigits: unitPrice < 1 ? 4 : 2, maximumFractionDigits: unitPrice < 0.01 ? 6 : 2 })}`
+    : asset.name;
 
   return (
     <div
@@ -712,8 +716,8 @@ function AssetRow({ asset, onSelect, hideBalance, currency = 'USD', currRate = 1
           <div style={{ fontWeight: '700', fontSize: '14px', color: 'white' }}>
             {asset.symbol}
           </div>
-          <div style={{ fontSize: '11px', color: 'var(--text3, rgba(240,246,255,0.45))' }}>
-            {asset.name}
+          <div style={{ fontSize: '11px', color: 'var(--text3, rgba(240,246,255,0.55))' }}>
+            {formattedUnitPrice}
           </div>
         </div>
       </div>
