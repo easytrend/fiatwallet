@@ -33,6 +33,7 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
   const [items, setItems] = useState([]);
   const [loadingItems, setLoadingItems] = useState(false);
   const [selectedId, setSelectedId] = useState('');
+  const [dropdownOpen, setDropdownOpen] = useState(false);
   const [accountRef, setAccountRef] = useState('');
   const [meterValidated, setMeterValidated] = useState(null);
   const [validatingMeter, setValidatingMeter] = useState(false);
@@ -99,8 +100,9 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
   const handleSelectChange = (val) => {
     setSelectedId(val);
     setMeterValidated(null);
-    const found = items.find((i) => (i.prodId || i.electId) === val);
-    if (found?.prodAmount) setAmount(String(found.prodAmount));
+    const found = items.find((i) => (i.prodId || i.electId || i.id) === val);
+    const amt = found?.prodAmount || found?.amount || found?.price;
+    if (amt) setAmount(String(amt));
   };
 
   const handleValidateMeter = async () => {
@@ -317,26 +319,99 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
               </div>
               {loadingItems ? (
                 <div style={{ fontSize: '12px', color: 'rgba(240,246,255,0.55)', padding: '8px 0' }}>Loading options...</div>
-              ) : (
-                <select
-                  value={selectedId}
-                  onChange={(e) => handleSelectChange(e.target.value)}
-                  style={{ ...inputStyle, background: '#111e38' }}
-                >
-                  {items.length === 0 && <option value="">No options available</option>}
-                  {items.map((item, idx) => {
-                    const id = item.prodId || item.electId || String(idx);
-                    const label = item.name || item.prodName || item.title || id;
-                    const price = item.prodAmount ? ` — ₦${item.prodAmount}` : '';
-                    return (
-                      <option key={id} value={id}>
-                        {label}{price}
-                      </option>
-                    );
-                  })}
-                </select>
-              )}
-            </div>
+              ) : items.length === 0 ? (
+                <div style={{ ...inputStyle, color: 'rgba(240,246,255,0.5)' }}>No options available</div>
+              ) : (() => {
+                const getId = (item, idx) => String(item.prodId || item.electId || item.id || idx);
+                const getLabel = (item, id) =>
+                  item.name || item.prodName || item.productName || item.title || item.plan || item.package || item.provider || item.company || item.biller || item.service || item.description || id;
+                const getLogo = (item) => item.logo || item.image || item.icon || item.logoUrl || item.billerLogo || '';
+                const getPrice = (item) => item.prodAmount || item.amount || item.price || '';
+                const selectedItem = items.find((it, i) => getId(it, i) === selectedId) || items[0];
+                const selId = getId(selectedItem, 0);
+                const selLogo = getLogo(selectedItem);
+                const selLabel = getLabel(selectedItem, selId);
+                const selPrice = getPrice(selectedItem);
+                return (
+                  <div style={{ position: 'relative' }}>
+                    <button
+                      type="button"
+                      onClick={() => setDropdownOpen((o) => !o)}
+                      style={{
+                        ...inputStyle,
+                        background: '#111e38',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '8px',
+                        cursor: 'pointer',
+                        textAlign: 'left',
+                      }}
+                    >
+                      <span style={{ display: 'flex', alignItems: 'center', gap: '8px', overflow: 'hidden' }}>
+                        {selLogo && (
+                          <img src={selLogo} alt="" style={{ width: '20px', height: '20px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+                        )}
+                        <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {selLabel}{selPrice ? ` ? ?${selPrice}` : ''}
+                        </span>
+                      </span>
+                      <span style={{ fontSize: '11px', opacity: 0.7 }}>{dropdownOpen ? '?' : '?'}</span>
+                    </button>
+                    {dropdownOpen && (
+                      <div style={{
+                        position: 'absolute',
+                        top: '100%',
+                        left: 0,
+                        right: 0,
+                        marginTop: '4px',
+                        maxHeight: '220px',
+                        overflowY: 'auto',
+                        background: '#111e38',
+                        border: '1px solid rgba(255,255,255,0.15)',
+                        borderRadius: '12px',
+                        zIndex: 50,
+                        boxShadow: '0 10px 25px rgba(0,0,0,0.5)',
+                      }}>
+                        {items.map((item, idx) => {
+                          const id = getId(item, idx);
+                          const logo = getLogo(item);
+                          const label = getLabel(item, id);
+                          const price = getPrice(item);
+                          return (
+                            <div
+                              key={id}
+                              onClick={() => {
+                                handleSelectChange(id);
+                                setDropdownOpen(false);
+                              }}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '10px',
+                                padding: '10px 12px',
+                                cursor: 'pointer',
+                                background: id === selectedId ? 'rgba(163,230,53,0.12)' : 'transparent',
+                                borderBottom: '1px solid rgba(255,255,255,0.05)',
+                                fontSize: '13px',
+                              }}
+                            >
+                              {logo ? (
+                                <img src={logo} alt="" style={{ width: '22px', height: '22px', borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+                              ) : (
+                                <div style={{ width: '22px', height: '22px', borderRadius: '50%', background: 'rgba(255,255,255,0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '10px', fontWeight: '700', flexShrink: 0 }}>
+                                  {String(label).slice(0, 2).toUpperCase()}
+                                </div>
+                              )}
+                              <span style={{ flex: 1 }}>{label}{price ? ` ? ?${price}` : ''}</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}            </div>
           )}
 
           {/* Meter / Smartcard / Account ID */}
