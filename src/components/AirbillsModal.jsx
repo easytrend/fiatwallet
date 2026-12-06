@@ -11,10 +11,10 @@ const PRODUCT_CONFIG = {
 };
 
 async function callAirbills(payload) {
-  const res = await fetch('/api/airbills', {
+  const res = await fetch('/api/paj_config', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({ airbills: true, ...payload }),
   });
   const json = await res.json();
   if (!res.ok || (json.status && json.status !== '00')) {
