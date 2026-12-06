@@ -108,6 +108,7 @@ export default function NativeWalletHome({
 }) {
   const [showAllTokensPage, setShowAllTokensPage] = useState(false);
   const [detailToken, setDetailToken] = useState(null);
+  const [comingSoonFeature, setComingSoonFeature] = useState(null);
   const [tokenChanges24h, setTokenChanges24h] = useState({});
 
   useEffect(() => {
@@ -299,6 +300,29 @@ export default function NativeWalletHome({
         />
       ),
       onClick: () => onNavigateTab('fiatpay'),
+    },
+    {
+      key:     'airtime',
+      label:   'Airtime',
+      icon:    (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+        </svg>
+      ),
+      onClick: () => setComingSoonFeature('Airtime'),
+    },
+    {
+      key:     'data',
+      label:   'Data',
+      icon:    (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M5 12.55a11 11 0 0 1 14.08 0" />
+          <path d="M1.42 9a16 16 0 0 1 21.16 0" />
+          <path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
+          <line x1="12" y1="20" x2="12.01" y2="20" />
+        </svg>
+      ),
+      onClick: () => setComingSoonFeature('Data'),
     },
   ];
 
@@ -751,6 +775,60 @@ export default function NativeWalletHome({
                 />
               ))}
             </div>
+          </div>
+        </div>
+      )}
+
+      {comingSoonFeature && (
+        <div
+          onClick={() => setComingSoonFeature(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
+            background: 'rgba(5, 11, 20, 0.8)',
+            backdropFilter: 'blur(6px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '320px',
+              background: '#0b1426',
+              border: '1px solid rgba(255,255,255,0.12)',
+              borderRadius: '20px',
+              padding: '24px 20px',
+              textAlign: 'center',
+              color: 'white',
+            }}
+          >
+            <div style={{ fontSize: '18px', fontWeight: '800', marginBottom: '8px' }}>
+              {comingSoonFeature}
+            </div>
+            <div style={{ fontSize: '13px', color: 'rgba(240,246,255,0.7)', marginBottom: '20px' }}>
+              Coming Soon
+            </div>
+            <button
+              onClick={() => setComingSoonFeature(null)}
+              style={{
+                width: '100%',
+                padding: '10px 16px',
+                borderRadius: '12px',
+                border: 'none',
+                background: '#a3e635',
+                color: '#050b14',
+                fontWeight: '700',
+                fontSize: '14px',
+                cursor: 'pointer',
+              }}
+            >
+              OK
+            </button>
           </div>
         </div>
       )}
