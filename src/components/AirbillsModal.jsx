@@ -49,7 +49,8 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
     callAirbills({ action: 'list', type: cfg.listType })
       .then((res) => {
         if (cancelled) return;
-        const list = Array.isArray(res.data) ? res.data : [];
+        const rawData = res.data;
+        const list = Array.isArray(rawData) ? rawData : (Array.isArray(rawData?.data) ? rawData.data : (Array.isArray(rawData?.plans) ? rawData.plans : (Array.isArray(rawData?.providers) ? rawData.providers : [])));
         setItems(list);
         if (list.length > 0) {
           const first = list[0];
@@ -312,6 +313,7 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
                   onChange={(e) => handleSelectChange(e.target.value)}
                   style={{ ...inputStyle, background: '#111e38' }}
                 >
+                  {items.length === 0 && <option value="">No options available</option>}
                   {items.map((item, idx) => {
                     const id = item.prodId || item.electId || String(idx);
                     const label = item.name || item.prodName || item.title || id;
