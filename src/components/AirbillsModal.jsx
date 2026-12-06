@@ -50,7 +50,17 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
       .then((res) => {
         if (cancelled) return;
         const rawData = res.data;
-        const list = Array.isArray(rawData) ? rawData : (Array.isArray(rawData?.data) ? rawData.data : (Array.isArray(rawData?.plans) ? rawData.plans : (Array.isArray(rawData?.providers) ? rawData.providers : [])));
+        let list = [];
+        if (Array.isArray(rawData)) {
+          list = rawData;
+        } else if (rawData && typeof rawData === 'object') {
+          const nested = Object.values(rawData).find(v => Array.isArray(v));
+          if (nested) {
+            list = Object.values(rawData).filter(v => Array.isArray(v)).flat();
+          } else {
+            list = Object.values(rawData).filter(v => v && typeof v === 'object');
+          }
+        }
         setItems(list);
         if (list.length > 0) {
           const first = list[0];
