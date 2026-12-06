@@ -50,18 +50,18 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
     callAirbills({ action: 'list', type: cfg.listType })
       .then((res) => {
         if (cancelled) return;
-        const rawData = res.data;
-        let list = [];
-        if (Array.isArray(rawData)) {
-          list = rawData;
-        } else if (rawData && typeof rawData === 'object') {
-          const nested = Object.values(rawData).find(v => Array.isArray(v));
-          if (nested) {
-            list = Object.values(rawData).filter(v => Array.isArray(v)).flat();
-          } else {
-            list = Object.values(rawData).filter(v => v && typeof v === 'object');
+        const extractItems = (val, depth = 0) => {
+          if (!val || depth > 4) return [];
+          if (Array.isArray(val)) return val.flatMap((v) => extractItems(v, depth + 1));
+          if (typeof val === 'object') {
+            if (val.prodId || val.electId || val.prodAmount || val.name || val.prodName || val.productName || val.title || val.plan) {
+              return [val];
+            }
+            return Object.values(val).flatMap((v) => extractItems(v, depth + 1));
           }
-        }
+          return [];
+        };
+        const list = extractItems(res.data);
         setItems(list);
         if (list.length > 0) {
           const first = list[0];
@@ -326,12 +326,57 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
                   if (typeof item !== 'object' || item === null) return String(item ?? idx);
                   return String(item.prodId || item.electId || item.id || item.code || item.serviceId || idx);
                 };
-                const getLogo = (item) => {
-                  if (typeof item !== 'object' || item === null) return '';
-                  const direct = item.logo || item.image || item.icon || item.logoUrl || item.billerLogo || item.img || item.avatar;
-                  if (direct) return direct;
-                  const urlVal = Object.values(item).find((v) => typeof v === 'string' && /^https?:\/\//i.test(v));
-                  return urlVal || '';
+                const BRAND_DOMAINS = {
+                  ikedc: 'ikejaelectric.com',
+                  ikeja: 'ikejaelectric.com',
+                  ekedc: 'ekedp.com',
+                  eko: 'ekedp.com',
+                  aedc: 'abujaelectricity.com',
+                  abuja: 'abujaelectricity.com',
+                  ibedc: 'ibedc.com',
+                  ibadan: 'ibedc.com',
+                  eedc: 'enugudisco.com',
+                  enugu: 'enugudisco.com',
+                  phed: 'phed.com.ng',
+                  'port harcourt': 'phed.com.ng',
+                  kedco: 'kedco.ng',
+                  kano: 'kedco.ng',
+                  kaedco: 'kadunaelectric.com',
+                  kaduna: 'kadunaelectric.com',
+                  jed: 'jedplc.com',
+                  jos: 'jedplc.com',
+                  bedc: 'beninelectric.com',
+                  benin: 'beninelectric.com',
+                  yedc: 'yedc.com.ng',
+                  yola: 'yedc.com.ng',
+                  aba: 'abapower.com',
+                  bet9ja: 'bet9ja.com',
+                  sportybet: 'sportybet.com',
+                  '1xbet': '1xbet.ng',
+                  betking: 'betking.com',
+                  msport: 'msport.com',
+                  bangbet: 'bangbet.com',
+                  betway: 'betway.com.ng',
+                  nairabet: 'nairabet.com',
+                  merrybet: 'merrybet.com',
+                  betlion: 'betlion.ng',
+                  paripesa: 'paripesa.ng',
+                  melbet: 'melbet.ng',
+                  dstv: 'dstv.com',
+                  gotv: 'gotvafrica.com',
+                  startimes: 'startimestv.com',
+                  showmax: 'showmax.com',
+                };
+                const getLogo = (item, labelText = '') => {
+                  if (typeof item === 'object' && item !== null) {
+                    const direct = item.logo || item.image || item.icon || item.logoUrl || item.billerLogo || item.img || item.avatar;
+                    if (direct) return direct;
+                    const urlVal = Object.values(item).find((v) => typeof v === 'string' && /^https?:\/\//i.test(v));
+                    if (urlVal) return urlVal;
+                  }
+                  const lower = String(labelText).toLowerCase();
+                  const match = Object.entries(BRAND_DOMAINS).find(([k]) => lower.includes(k));
+                  return match ? `https://www.google.com/s2/favicons?domain=${match[1]}&sz=64` : '';
                 };
                 const getLabel = (item, id) => {
                   if (typeof item !== 'object' || item === null) return String(item);
@@ -345,8 +390,8 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
                 const getPrice = (item) => (typeof item === 'object' && item !== null ? (item.prodAmount || item.amount || item.price || '') : '');
                 const selectedItem = items.find((it, i) => getId(it, i) === selectedId) || items[0];
                 const selId = getId(selectedItem, 0);
-                const selLogo = getLogo(selectedItem);
                 const selLabel = getLabel(selectedItem, selId);
+                const selLogo = getLogo(selectedItem, selLabel);
                 const selPrice = getPrice(selectedItem);
                 return (
                   <div style={{ position: 'relative' }}>
@@ -391,8 +436,8 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
                       }}>
                         {items.map((item, idx) => {
                           const id = getId(item, idx);
-                          const logo = getLogo(item);
                           const label = getLabel(item, id);
+                          const logo = getLogo(item, label);
                           const price = getPrice(item);
                           return (
                             <div
