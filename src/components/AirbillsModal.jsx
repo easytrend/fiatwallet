@@ -187,14 +187,51 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
       if (!provider?.signAndSendTransaction) {
         throw new Error('Solana wallet signer is not available');
       }
-      await provider.signAndSendTransaction(tx);
+      const sent = await provider.signAndSendTransaction(tx);
+      const sig = typeof sent === 'string' ? sent : sent?.signature;
+
+      if (sig) {
+        setStatusMsg('Waiting for Solana confirmation...');
+        for (let i = 0; i < 15; i++) {
+          await new Promise((r) => setTimeout(r, 1500));
+          try {
+            const rpcRes = await fetch('/api/rpc', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                jsonrpc: '2.0',
+                id: 1,
+                method: 'getSignatureStatuses',
+                params: [[sig], { searchTransactionHistory: true }],
+              }),
+            });
+            const rpcJson = await rpcRes.json();
+            const st = rpcJson?.result?.value?.[0];
+            if (st?.err) throw new Error('Solana transaction failed on-chain');
+            if (st?.confirmationStatus === 'confirmed' || st?.confirmationStatus === 'finalized') break;
+          } catch (e) {
+            if (e.message?.includes('failed on-chain')) throw e;
+          }
+        }
+      } else {
+        await new Promise((r) => setTimeout(r, 4000));
+      }
 
       setStatusMsg('Confirming bill payment with Airbills...');
-      const procRes = await callAirbills({
-        action: 'process',
-        productCode: cfg.code,
-        id: txId,
-      });
+      let procRes;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          procRes = await callAirbills({
+            action: 'process',
+            productCode: cfg.code,
+            id: txId,
+          });
+          break;
+        } catch (err) {
+          if (attempt === 2) throw err;
+          await new Promise((r) => setTimeout(r, 2500));
+        }
+      }
       setSuccess(procRes.message || `${feature} payment successful!`);
       setStatusMsg('');
     } catch (err) {
