@@ -324,6 +324,58 @@ export default function NativeWalletHome({
       ),
       onClick: () => setComingSoonFeature('Data'),
     },
+    {
+      key:     'betting',
+      label:   'Betting',
+      icon:    (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="10" />
+          <polygon points="12 7 15.5 9.8 14.2 14 9.8 14 8.5 9.8 12 7" />
+          <line x1="12" y1="2" x2="12" y2="7" />
+          <line x1="21.5" y1="9" x2="15.5" y2="9.8" />
+          <line x1="17.8" y1="20.1" x2="14.2" y2="14" />
+          <line x1="6.2" y1="20.1" x2="9.8" y2="14" />
+          <line x1="2.5" y1="9" x2="8.5" y2="9.8" />
+        </svg>
+      ),
+      onClick: () => setComingSoonFeature('Betting'),
+    },
+    {
+      key:     'electricity',
+      label:   'Electricity',
+      icon:    (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M9 18h6" />
+          <path d="M10 22h4" />
+          <path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14" />
+        </svg>
+      ),
+      onClick: () => setComingSoonFeature('Electricity'),
+    },
+    {
+      key:     'cable-tv',
+      label:   'Cable TV',
+      icon:    (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="2" y="7" width="20" height="15" rx="2" ry="2" />
+          <polyline points="17 2 12 7 7 2" />
+        </svg>
+      ),
+      onClick: () => setComingSoonFeature('Cable TV'),
+    },
+    {
+      key:     'transport',
+      label:   'Transport',
+      icon:    (
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2" />
+          <circle cx="7" cy="17" r="2" />
+          <path d="M9 17h6" />
+          <circle cx="17" cy="17" r="2" />
+        </svg>
+      ),
+      onClick: () => setComingSoonFeature('Transport'),
+    },
   ];
 
   return (
