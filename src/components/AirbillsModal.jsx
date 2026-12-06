@@ -322,11 +322,27 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
               ) : items.length === 0 ? (
                 <div style={{ ...inputStyle, color: 'rgba(240,246,255,0.5)' }}>No options available</div>
               ) : (() => {
-                const getId = (item, idx) => String(item.prodId || item.electId || item.id || idx);
-                const getLabel = (item, id) =>
-                  item.name || item.prodName || item.productName || item.title || item.plan || item.package || item.provider || item.company || item.biller || item.service || item.description || id;
-                const getLogo = (item) => item.logo || item.image || item.icon || item.logoUrl || item.billerLogo || '';
-                const getPrice = (item) => item.prodAmount || item.amount || item.price || '';
+                const getId = (item, idx) => {
+                  if (typeof item !== 'object' || item === null) return String(item ?? idx);
+                  return String(item.prodId || item.electId || item.id || item.code || item.serviceId || idx);
+                };
+                const getLogo = (item) => {
+                  if (typeof item !== 'object' || item === null) return '';
+                  const direct = item.logo || item.image || item.icon || item.logoUrl || item.billerLogo || item.img || item.avatar;
+                  if (direct) return direct;
+                  const urlVal = Object.values(item).find((v) => typeof v === 'string' && /^https?:\/\//i.test(v));
+                  return urlVal || '';
+                };
+                const getLabel = (item, id) => {
+                  if (typeof item !== 'object' || item === null) return String(item);
+                  const direct = item.name || item.prodName || item.productName || item.title || item.plan || item.package || item.provider || item.company || item.biller || item.service || item.description || item.electName || item.cableName || item.betName || item.network;
+                  if (direct) return direct;
+                  const strVal = Object.entries(item).find(([k, v]) =>
+                    typeof v === 'string' && v.trim() && !/^https?:\/\//i.test(v) && !/id$/i.test(k) && v !== id
+                  );
+                  return strVal ? strVal[1] : id;
+                };
+                const getPrice = (item) => (typeof item === 'object' && item !== null ? (item.prodAmount || item.amount || item.price || '') : '');
                 const selectedItem = items.find((it, i) => getId(it, i) === selectedId) || items[0];
                 const selId = getId(selectedItem, 0);
                 const selLogo = getLogo(selectedItem);
