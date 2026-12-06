@@ -2,6 +2,7 @@ import { useState, useMemo, useEffect } from 'react';
 import fiatpayLogo from '../assets/fiatpay.png';
 import { TOKENS, KNOWN_MINTS } from '../data/tokens';
 import TokenDetailModal from './TokenDetailModal';
+import AirbillsModal from './AirbillsModal';
 
 const KNOWN_LOGOS = {
   USDC: 'https://raw.githubusercontent.com/solana-labs/token-list/main/assets/mainnet/EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v/logo.png',
@@ -856,57 +857,11 @@ export default function NativeWalletHome({
       )}
 
       {comingSoonFeature && (
-        <div
-          onClick={() => setComingSoonFeature(null)}
-          style={{
-            position: 'fixed',
-            inset: 0,
-            zIndex: 9999,
-            background: 'rgba(5, 11, 20, 0.8)',
-            backdropFilter: 'blur(6px)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '16px',
-          }}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              width: '100%',
-              maxWidth: '320px',
-              background: '#0b1426',
-              border: '1px solid rgba(255,255,255,0.12)',
-              borderRadius: '20px',
-              padding: '24px 20px',
-              textAlign: 'center',
-              color: 'white',
-            }}
-          >
-            <div style={{ fontSize: '18px', fontWeight: '800', marginBottom: '8px' }}>
-              {comingSoonFeature}
-            </div>
-            <div style={{ fontSize: '13px', color: 'rgba(240,246,255,0.7)', marginBottom: '20px' }}>
-              Coming Soon
-            </div>
-            <button
-              onClick={() => setComingSoonFeature(null)}
-              style={{
-                width: '100%',
-                padding: '10px 16px',
-                borderRadius: '12px',
-                border: 'none',
-                background: '#a3e635',
-                color: '#050b14',
-                fontWeight: '700',
-                fontSize: '14px',
-                cursor: 'pointer',
-              }}
-            >
-              OK
-            </button>
-          </div>
-        </div>
+        <AirbillsModal
+          feature={comingSoonFeature}
+          walletAddress={walletAddress}
+          onClose={() => setComingSoonFeature(null)}
+        />
       )}
 
       {detailToken && isActiveTab && (
