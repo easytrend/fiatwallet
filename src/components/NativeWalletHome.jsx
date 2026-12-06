@@ -303,6 +303,7 @@ export default function NativeWalletHome({
     },
     {
       key:     'airtime',
+      badge:   'NEW',
       label:   'Airtime',
       icon:    (
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -313,6 +314,7 @@ export default function NativeWalletHome({
     },
     {
       key:     'data',
+      badge:   'NEW',
       label:   'Data',
       icon:    (
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -326,6 +328,7 @@ export default function NativeWalletHome({
     },
     {
       key:     'betting',
+      badge:   'NEW',
       label:   'Betting',
       icon:    (
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -342,6 +345,7 @@ export default function NativeWalletHome({
     },
     {
       key:     'electricity',
+      badge:   'NEW',
       label:   'Electricity',
       icon:    (
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -354,6 +358,7 @@ export default function NativeWalletHome({
     },
     {
       key:     'cable-tv',
+      badge:   'NEW',
       label:   'Cable TV',
       icon:    (
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -365,6 +370,7 @@ export default function NativeWalletHome({
     },
     {
       key:     'transport',
+      badge:   'NEW',
       label:   'Transport',
       icon:    (
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -668,8 +674,26 @@ export default function NativeWalletHome({
                 alignItems:    'center',
                 gap:           '8px',
                 textAlign:     'center',
+                position:      'relative',
               }}
             >
+              {f.badge && (
+                <span style={{
+                  position:     'absolute',
+                  top:          '6px',
+                  right:        '6px',
+                  background:   '#a3e635',
+                  color:        '#050b14',
+                  fontSize:     '8px',
+                  fontWeight:   '800',
+                  padding:      '1px 5px',
+                  borderRadius: '999px',
+                  lineHeight:   1.3,
+                  letterSpacing:'0.3px',
+                }}>
+                  {f.badge}
+                </span>
+              )}
               {/* Simple uniform icon circle */}
               <div style={{
                 width:          '42px',
