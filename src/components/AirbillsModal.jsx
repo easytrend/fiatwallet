@@ -48,6 +48,7 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
   const [history, setHistory] = useState([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [showHistoryOnly, setShowHistoryOnly] = useState(false);
+  const [receiptTx, setReceiptTx] = useState(null);
 
   const loadHistory = () => {
     if (!effectiveWallet || !feature) return;
@@ -268,6 +269,18 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
       }
       setSuccess(procRes.message || `${feature} payment successful!`);
       setStatusMsg('');
+      setReceiptTx({
+        category: feature,
+        provider: feature === 'Airtime' || feature === 'Data' ? network.name : selectedId,
+        recipient: phone.trim() || accountRef.trim() || '',
+        fiat_amount: Number(amount),
+        crypto_amount: initRes.data?.amountInToken || null,
+        token_symbol: token,
+        signature: sig || null,
+        status: 'completed',
+        receipt_data: procRes.data || null,
+        created_at: new Date().toISOString(),
+      });
     } catch (err) {
       setError(err.message || 'Payment failed');
       setStatusMsg('');
@@ -684,7 +697,9 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
                 return (
                   <div
                     key={h.id || h.airbills_id}
+                    onClick={() => setReceiptTx(h)}
                     style={{
+                      cursor: 'pointer',
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
@@ -718,6 +733,135 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
           )}
         </div>
       </div>
+
+      {receiptTx && (
+        <div
+          onClick={() => setReceiptTx(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 10000,
+            background: 'rgba(5, 11, 20, 0.85)',
+            backdropFilter: 'blur(8px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '360px',
+              background: '#0b1426',
+              border: '1px solid rgba(163,230,53,0.35)',
+              borderRadius: '22px',
+              padding: '22px 20px',
+              color: 'white',
+              boxShadow: '0 20px 45px rgba(0,0,0,0.6)',
+            }}
+          >
+            <div style={{ textAlign: 'center', marginBottom: '16px' }}>
+              <div style={{
+                width: '48px',
+                height: '48px',
+                borderRadius: '50%',
+                background: receiptTx.status === 'failed' ? 'rgba(248,113,113,0.15)' : 'rgba(163,230,53,0.18)',
+                color: receiptTx.status === 'failed' ? '#f87171' : '#a3e635',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '22px',
+                fontWeight: '800',
+                marginBottom: '10px',
+              }}>
+                {receiptTx.status === 'failed' ? '✕' : '✓'}
+              </div>
+              <div style={{ fontSize: '17px', fontWeight: '800' }}>
+                {receiptTx.status === 'failed' ? 'Payment Failed' : receiptTx.status === 'pending' ? 'Payment Pending' : 'Payment Successful'}
+              </div>
+              <div style={{ fontSize: '22px', fontWeight: '800', color: '#a3e635', marginTop: '4px' }}>
+                ₦{Number(receiptTx.fiat_amount || 0).toLocaleString()}
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '12.5px', background: 'rgba(255,255,255,0.04)', borderRadius: '14px', padding: '12px', marginBottom: '16px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'rgba(240,246,255,0.55)' }}>Service</span>
+                <span style={{ fontWeight: '700' }}>{receiptTx.category || feature}</span>
+              </div>
+              {receiptTx.provider && (
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'rgba(240,246,255,0.55)' }}>Provider</span>
+                  <span style={{ fontWeight: '700' }}>{receiptTx.provider}</span>
+                </div>
+              )}
+              {receiptTx.recipient && (
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'rgba(240,246,255,0.55)' }}>Recipient</span>
+                  <span style={{ fontWeight: '700' }}>{receiptTx.recipient}</span>
+                </div>
+              )}
+              {receiptTx.crypto_amount && (
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'rgba(240,246,255,0.55)' }}>Paid</span>
+                  <span style={{ fontWeight: '700' }}>{receiptTx.crypto_amount} {receiptTx.token_symbol || 'USDC'}</span>
+                </div>
+              )}
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'rgba(240,246,255,0.55)' }}>Status</span>
+                <span style={{ fontWeight: '700', textTransform: 'capitalize', color: receiptTx.status === 'failed' ? '#f87171' : receiptTx.status === 'pending' ? '#facc15' : '#4ade80' }}>
+                  {receiptTx.status || 'completed'}
+                </span>
+              </div>
+              {receiptTx.created_at && (
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'rgba(240,246,255,0.55)' }}>Date</span>
+                  <span style={{ fontWeight: '600' }}>{new Date(receiptTx.created_at).toLocaleString()}</span>
+                </div>
+              )}
+              {receiptTx.receipt_data?.token && (
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'rgba(240,246,255,0.55)' }}>Meter Token</span>
+                  <span style={{ fontWeight: '800', color: '#a3e635' }}>{receiptTx.receipt_data.token}</span>
+                </div>
+              )}
+              {receiptTx.signature && (
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: 'rgba(240,246,255,0.55)' }}>Transaction</span>
+                  <a
+                    href={`https://solscan.io/tx/${receiptTx.signature}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{ color: '#a3e635', fontWeight: '700', textDecoration: 'none' }}
+                  >
+                    View on Solscan ↗
+                  </a>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setReceiptTx(null)}
+              style={{
+                width: '100%',
+                padding: '11px',
+                borderRadius: '12px',
+                border: 'none',
+                background: '#a3e635',
+                color: '#050b14',
+                fontWeight: '800',
+                fontSize: '14px',
+                cursor: 'pointer',
+              }}
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
