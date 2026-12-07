@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Transaction, VersionedTransaction } from '@solana/web3.js';
+import { useWallet, useConnection } from '@solana/wallet-adapter-react';
 
 const PRODUCT_CONFIG = {
   Airtime: { code: '100', listType: null, title: 'Buy Airtime' },
@@ -25,6 +26,9 @@ async function callAirbills(payload) {
 
 export default function AirbillsModal({ feature, walletAddress, onClose }) {
   const cfg = PRODUCT_CONFIG[feature];
+  const { publicKey: adapterPublicKey, sendTransaction: adapterSendTransaction, signTransaction: adapterSignTransaction } = useWallet();
+  const { connection } = useConnection();
+  const effectiveWallet = walletAddress || adapterPublicKey?.toBase58() || '';
   const [token, setToken] = useState('USDC');
   const [phone, setPhone] = useState('');
   const [network, setNetwork] = useState({ id: '01', name: 'MTN' });
@@ -129,7 +133,7 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
     setError('');
     setSuccess('');
 
-    if (!walletAddress) {
+    if (!effectiveWallet) {
       setError('Please connect or create a Solana wallet first.');
       return;
     }
@@ -141,7 +145,7 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
     setSubmitting(true);
     setStatusMsg('Initiating Airbills transaction...');
     try {
-      const dataPayload = { pubKey: walletAddress, token };
+      const dataPayload = { pubKey: effectiveWallet, token };
       if (feature === 'Airtime') {
         dataPayload.amount = Number(amount);
         dataPayload.phoneNumber = phone.trim();
@@ -188,12 +192,18 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
         tx = Transaction.from(raw);
       }
 
-      const provider = window?.solana;
-      if (!provider?.signAndSendTransaction) {
+      let sig;
+      if (adapterSendTransaction && connection) {
+        sig = await adapterSendTransaction(tx, connection);
+      } else if (adapterSignTransaction && connection) {
+        const signed = await adapterSignTransaction(tx);
+        sig = await connection.sendRawTransaction(signed.serialize());
+      } else if (window?.solana?.signAndSendTransaction) {
+        const sent = await window.solana.signAndSendTransaction(tx);
+        sig = typeof sent === 'string' ? sent : sent?.signature;
+      } else {
         throw new Error('Solana wallet signer is not available');
       }
-      const sent = await provider.signAndSendTransaction(tx);
-      const sig = typeof sent === 'string' ? sent : sent?.signature;
 
       if (sig) {
         setStatusMsg('Waiting for Solana confirmation...');

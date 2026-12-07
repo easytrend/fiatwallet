@@ -144,9 +144,17 @@ async function handleAirbills(req, res) {
         await logUtility('PATCH', `utility?airbills_id=eq.${encodeURIComponent(String(id))}`, {
           signature: signature || null,
           status: 'completed',
+          receipt_data: json.data || null,
           updated_at: new Date().toISOString(),
         });
       }
+    } else if (action === 'process' && id) {
+      await logUtility('PATCH', `utility?airbills_id=eq.${encodeURIComponent(String(id))}`, {
+        signature: signature || null,
+        status: 'failed',
+        error_message: json?.message || `Upstream ${upstream.status}`,
+        updated_at: new Date().toISOString(),
+      });
     }
     return res.status(upstream.ok ? 200 : upstream.status).json(json);
   } catch (err) {

@@ -14,6 +14,8 @@ CREATE TABLE IF NOT EXISTS public.utility (
   fiat_amount numeric NOT NULL,
   usd_value numeric,
   status text NOT NULL DEFAULT 'pending',
+  error_message text,
+  receipt_data jsonb,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
