@@ -45,6 +45,23 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
   const [statusMsg, setStatusMsg] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [history, setHistory] = useState([]);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+
+  const loadHistory = () => {
+    if (!effectiveWallet || !feature) return;
+    setLoadingHistory(true);
+    callAirbills({ action: 'history', userAddress: effectiveWallet, category: feature })
+      .then((res) => {
+        setHistory(Array.isArray(res.data) ? res.data : []);
+      })
+      .catch(() => {})
+      .finally(() => setLoadingHistory(false));
+  };
+
+  useEffect(() => {
+    loadHistory();
+  }, [effectiveWallet, feature]);
 
   useEffect(() => {
     if (!cfg?.listType) return;
@@ -255,6 +272,7 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
       setStatusMsg('');
     } finally {
       setSubmitting(false);
+      loadHistory();
     }
   };
 
@@ -622,6 +640,56 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
             {submitting ? 'Processing...' : `Pay with ${token}`}
           </button>
         </form>
+
+        {/* Per-feature History */}
+        <div style={{ marginTop: '18px', borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: '14px' }}>
+          <div style={{ fontSize: '12px', fontWeight: '700', color: 'rgba(240,246,255,0.75)', marginBottom: '8px' }}>
+            Recent {feature} History
+          </div>
+          {loadingHistory ? (
+            <div style={{ fontSize: '12px', color: 'rgba(240,246,255,0.45)' }}>Loading history...</div>
+          ) : history.length === 0 ? (
+            <div style={{ fontSize: '12px', color: 'rgba(240,246,255,0.45)' }}>No {feature.toLowerCase()} transactions yet.</div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {history.map((h) => {
+                const stColor = h.status === 'completed' ? '#4ade80' : h.status === 'failed' ? '#f87171' : '#facc15';
+                return (
+                  <div
+                    key={h.id || h.airbills_id}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      padding: '9px 11px',
+                      borderRadius: '12px',
+                      background: 'rgba(255,255,255,0.04)',
+                      border: '1px solid rgba(255,255,255,0.06)',
+                      fontSize: '12px',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: '700', color: 'white' }}>
+                        {h.recipient || h.provider || feature}
+                      </div>
+                      <div style={{ fontSize: '10.5px', color: 'rgba(240,246,255,0.5)' }}>
+                        {h.created_at ? new Date(h.created_at).toLocaleString() : ''}
+                      </div>
+                    </div>
+                    <div style={{ textAlign: 'right' }}>
+                      <div style={{ fontWeight: '700', color: 'white' }}>
+                        ₦{Number(h.fiat_amount || 0).toLocaleString()}
+                      </div>
+                      <div style={{ fontSize: '10.5px', fontWeight: '700', color: stColor, textTransform: 'capitalize' }}>
+                        {h.status || 'pending'}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

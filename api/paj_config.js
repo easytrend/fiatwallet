@@ -66,7 +66,7 @@ async function handleAirbills(req, res) {
     return res.status(500).json({ status: '99', message: 'AIRBILLS_API_KEY is not configured on the server' });
   }
   const baseUrl = (process.env.AIRBILLS_BASE_URL || 'https://api.airbills.org/api/vendor/gateway').replace(/\/+$/, '');
-  const { action, type, phone, meterNo, electId, productCode, payWith, data, id, signature, meta } = req.body || {};
+  const { action, type, phone, meterNo, electId, productCode, payWith, data, id, signature, meta, userAddress, category } = req.body || {};
   const sbUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
   const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
   const logUtility = async (methodSb, pathSb, payload) => {
@@ -112,6 +112,20 @@ async function handleAirbills(req, res) {
         method = 'POST';
         body = JSON.stringify({ productCode: String(productCode), payWith: payWith || 'default', data });
         break;
+      case 'history': {
+        if (!userAddress || !category) {
+          return res.status(200).json({ status: '00', data: [] });
+        }
+        if (!sbUrl || !sbKey) {
+          return res.status(200).json({ status: '00', data: [] });
+        }
+        const histRes = await fetch(
+          `${sbUrl}/rest/v1/utility?user_address=eq.${encodeURIComponent(userAddress)}&category=eq.${encodeURIComponent(category)}&order=created_at.desc&limit=10`,
+          { headers: { apikey: sbKey, Authorization: `Bearer ${sbKey}` } }
+        );
+        const rows = histRes.ok ? await histRes.json() : [];
+        return res.status(200).json({ status: '00', data: Array.isArray(rows) ? rows : [] });
+      }
       case 'process':
         if (!productCode || !id) return res.status(400).json({ status: '99', message: 'productCode and id are required' });
         url = `${baseUrl}/transact/process`;
