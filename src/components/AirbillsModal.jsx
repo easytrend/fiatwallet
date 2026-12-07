@@ -47,6 +47,7 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
   const [success, setSuccess] = useState('');
   const [history, setHistory] = useState([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
+  const [showHistoryOnly, setShowHistoryOnly] = useState(false);
 
   const loadHistory = () => {
     if (!effectiveWallet || !feature) return;
@@ -322,23 +323,48 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
             <div style={{ fontSize: '17px', fontWeight: '800' }}>{cfg.title}</div>
             <div style={{ fontSize: '11px', color: 'rgba(240,246,255,0.55)' }}>Powered by Airbills · Pay with {token}</div>
           </div>
-          <button
-            onClick={onClose}
-            style={{
-              background: 'rgba(255,255,255,0.08)',
-              border: 'none',
-              borderRadius: '50%',
-              width: '30px',
-              height: '30px',
-              color: 'white',
-              cursor: 'pointer',
-              fontSize: '14px',
-            }}
-          >
-            ✕
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <button
+              type="button"
+              title="Transaction History"
+              onClick={() => { setShowHistoryOnly((v) => !v); loadHistory(); }}
+              style={{
+                background: showHistoryOnly ? 'rgba(163,230,53,0.2)' : 'rgba(255,255,255,0.08)',
+                border: showHistoryOnly ? '1px solid #a3e635' : 'none',
+                borderRadius: '50%',
+                width: '30px',
+                height: '30px',
+                color: showHistoryOnly ? '#a3e635' : 'white',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <polyline points="12 6 12 12 16 14" />
+              </svg>
+            </button>
+            <button
+              onClick={onClose}
+              style={{
+                background: 'rgba(255,255,255,0.08)',
+                border: 'none',
+                borderRadius: '50%',
+                width: '30px',
+                height: '30px',
+                color: 'white',
+                cursor: 'pointer',
+                fontSize: '14px',
+              }}
+            >
+              ✕
+            </button>
+          </div>
         </div>
 
+        {!showHistoryOnly && (
         <form onSubmit={handlePay} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
           {/* Payment Token */}
           <div style={{ display: 'flex', gap: '8px' }}>
@@ -640,6 +666,7 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
             {submitting ? 'Processing...' : `Pay with ${token}`}
           </button>
         </form>
+        )}
 
         {/* Per-feature History */}
         <div style={{ marginTop: '18px', borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: '14px' }}>
