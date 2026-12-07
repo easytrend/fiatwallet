@@ -166,6 +166,11 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
         productCode: cfg.code,
         payWith: 'default',
         data: dataPayload,
+        meta: {
+          category: feature,
+          provider: feature === 'Airtime' || feature === 'Data' ? network.name : selectedId,
+          recipient: phone.trim() || accountRef.trim() || null,
+        },
       });
 
       const txId = initRes.data?.id;
@@ -225,6 +230,7 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
             action: 'process',
             productCode: cfg.code,
             id: txId,
+            signature: sig || null,
           });
           break;
         } catch (err) {

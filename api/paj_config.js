@@ -66,7 +66,24 @@ async function handleAirbills(req, res) {
     return res.status(500).json({ status: '99', message: 'AIRBILLS_API_KEY is not configured on the server' });
   }
   const baseUrl = (process.env.AIRBILLS_BASE_URL || 'https://api.airbills.org/api/vendor/gateway').replace(/\/+$/, '');
-  const { action, type, phone, meterNo, electId, productCode, payWith, data, id } = req.body || {};
+  const { action, type, phone, meterNo, electId, productCode, payWith, data, id, signature, meta } = req.body || {};
+  const sbUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
+  const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+  const logUtility = async (methodSb, pathSb, payload) => {
+    if (!sbUrl || !sbKey) return;
+    try {
+      await fetch(`${sbUrl}/rest/v1/${pathSb}`, {
+        method: methodSb,
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: sbKey,
+          Authorization: `Bearer ${sbKey}`,
+          Prefer: 'return=minimal',
+        },
+        body: JSON.stringify(payload),
+      });
+    } catch (_) {}
+  };
   const headers = { 'Content-Type': 'application/json', secretkey: secretKey };
   try {
     let url = '';
@@ -106,6 +123,31 @@ async function handleAirbills(req, res) {
     }
     const upstream = await fetch(url, { method, headers, body });
     const json = await upstream.json().catch(() => ({ status: '99', message: `Upstream returned ${upstream.status}` }));
+    if (upstream.ok && json?.status === '00') {
+      if (action === 'transact' && json.data?.id) {
+        const cryptoAmt = Number(json.data.amountInToken || 0) || null;
+        await logUtility('POST', 'utility', {
+          airbills_id: String(json.data.id),
+          user_address: data?.pubKey || '',
+          product_code: String(productCode),
+          category: meta?.category || String(productCode),
+          provider: meta?.provider || null,
+          recipient: meta?.recipient || data?.phoneNumber || data?.meterNo || data?.customerId || null,
+          token_symbol: json.data.token || data?.token || 'USDC',
+          crypto_amount: cryptoAmt,
+          fiat_currency: 'NGN',
+          fiat_amount: Number(data?.amount || 0),
+          usd_value: cryptoAmt,
+          status: 'pending',
+        });
+      } else if (action === 'process' && id) {
+        await logUtility('PATCH', `utility?airbills_id=eq.${encodeURIComponent(String(id))}`, {
+          signature: signature || null,
+          status: 'completed',
+          updated_at: new Date().toISOString(),
+        });
+      }
+    }
     return res.status(upstream.ok ? 200 : upstream.status).json(json);
   } catch (err) {
     return res.status(500).json({ status: '99', message: err.message || 'Airbills proxy error' });
