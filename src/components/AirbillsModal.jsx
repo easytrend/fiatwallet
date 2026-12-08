@@ -309,6 +309,13 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
         receipt_data: procRes.data || null,
         created_at: new Date().toISOString(),
       });
+      setPhone('');
+      setPhoneValid(false);
+      setPhoneError('');
+      setAmount('');
+      setAccountRef('');
+      setMeterValidated(null);
+      setDropdownOpen(false);
     } catch (err) {
       if (createdTxId) {
         callAirbills({
@@ -468,7 +475,9 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
               <div style={{ fontSize: '12px', color: 'rgba(240,246,255,0.7)', marginBottom: '4px' }}>
                 {feature === 'Electricity' ? 'Electricity Provider (DISCO)' : 'Select Plan / Service'}
               </div>
-              {loadingItems ? (
+              {feature === 'Data' && !phoneValid ? (
+                <div style={{ ...inputStyle, color: 'rgba(240,246,255,0.5)' }}>Enter a valid phone number first to load plans</div>
+              ) : loadingItems ? (
                 <div style={{ fontSize: '12px', color: 'rgba(240,246,255,0.55)', padding: '8px 0' }}>Loading options...</div>
               ) : items.length === 0 ? (
                 <div style={{ ...inputStyle, color: 'rgba(240,246,255,0.5)' }}>No options available</div>
@@ -539,7 +548,17 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
                   return strVal ? strVal[1] : id;
                 };
                 const getPrice = (item) => (typeof item === 'object' && item !== null ? (item.prodAmount || item.amount || item.price || '') : '');
-                const selectedItem = items.find((it, i) => getId(it, i) === selectedId) || items[0];
+                const filteredItems = feature === 'Data' && phoneValid && network?.name
+                  ? (() => {
+                      const netLower = network.name.toLowerCase();
+                      const matched = items.filter((it, i) => {
+                        const txt = `${it.network || ''} ${it.provider || ''} ${getLabel(it, getId(it, i))}`.toLowerCase();
+                        return txt.includes(netLower);
+                      });
+                      return matched.length > 0 ? matched : items;
+                    })()
+                  : items;
+                const selectedItem = filteredItems.find((it, i) => getId(it, i) === selectedId) || filteredItems[0];
                 const selId = getId(selectedItem, 0);
                 const selLabel = getLabel(selectedItem, selId);
                 const selLogo = getLogo(selectedItem, selLabel);
@@ -585,7 +604,7 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
                         zIndex: 50,
                         boxShadow: '0 10px 25px rgba(0,0,0,0.5)',
                       }}>
-                        {items.map((item, idx) => {
+                        {filteredItems.map((item, idx) => {
                           const id = getId(item, idx);
                           const label = getLabel(item, id);
                           const logo = getLogo(item, label);
