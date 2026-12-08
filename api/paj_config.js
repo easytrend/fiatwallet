@@ -71,17 +71,22 @@ async function handleAirbills(req, res) {
   const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
   const logUtility = async (methodSb, pathSb, payload) => {
     if (!sbUrl || !sbKey) return;
+    const send = (bodyObj) => fetch(`${sbUrl}/rest/v1/${pathSb}`, {
+      method: methodSb,
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: sbKey,
+        Authorization: `Bearer ${sbKey}`,
+        Prefer: 'return=minimal',
+      },
+      body: JSON.stringify(bodyObj),
+    });
     try {
-      await fetch(`${sbUrl}/rest/v1/${pathSb}`, {
-        method: methodSb,
-        headers: {
-          'Content-Type': 'application/json',
-          apikey: sbKey,
-          Authorization: `Bearer ${sbKey}`,
-          Prefer: 'return=minimal',
-        },
-        body: JSON.stringify(payload),
-      });
+      const r = await send(payload);
+      if (!r.ok && methodSb === 'PATCH' && ('receipt_data' in payload || 'error_message' in payload)) {
+        const { receipt_data, error_message, ...basic } = payload;
+        await send(basic);
+      }
     } catch (_) {}
   };
   const headers = { 'Content-Type': 'application/json', secretkey: secretKey };
