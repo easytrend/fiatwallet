@@ -163,6 +163,8 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
 
     setSubmitting(true);
     setStatusMsg('Initiating Airbills transaction...');
+    let createdTxId = null;
+    let sentSig = null;
     try {
       const dataPayload = { pubKey: effectiveWallet, token };
       if (feature === 'Airtime') {
@@ -197,6 +199,7 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
       });
 
       const txId = initRes.data?.id;
+      createdTxId = txId;
       const txB64 = initRes.data?.transactionIx;
       if (!txId || !txB64) {
         throw new Error('Missing transaction instruction from Airbills');
@@ -224,6 +227,7 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
         throw new Error('Solana wallet signer is not available');
       }
 
+      sentSig = sig;
       if (sig) {
         setStatusMsg('Waiting for Solana confirmation...');
         for (let i = 0; i < 15; i++) {
@@ -282,6 +286,14 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
         created_at: new Date().toISOString(),
       });
     } catch (err) {
+      if (createdTxId) {
+        callAirbills({
+          action: 'mark-failed',
+          id: createdTxId,
+          signature: sentSig || null,
+          errorMessage: err.message || 'Payment failed',
+        }).catch(() => {});
+      }
       setError(err.message || 'Payment failed');
       setStatusMsg('');
     } finally {

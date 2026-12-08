@@ -66,7 +66,7 @@ async function handleAirbills(req, res) {
     return res.status(500).json({ status: '99', message: 'AIRBILLS_API_KEY is not configured on the server' });
   }
   const baseUrl = (process.env.AIRBILLS_BASE_URL || 'https://api.airbills.org/api/vendor/gateway').replace(/\/+$/, '');
-  const { action, type, phone, meterNo, electId, productCode, payWith, data, id, signature, meta, userAddress, category } = req.body || {};
+  const { action, type, phone, meterNo, electId, productCode, payWith, data, id, signature, meta, userAddress, category, errorMessage } = req.body || {};
   const sbUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
   const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
   const logUtility = async (methodSb, pathSb, payload) => {
@@ -125,6 +125,17 @@ async function handleAirbills(req, res) {
         );
         const rows = histRes.ok ? await histRes.json() : [];
         return res.status(200).json({ status: '00', data: Array.isArray(rows) ? rows : [] });
+      }
+      case 'mark-failed': {
+        if (id) {
+          await logUtility('PATCH', `utility?airbills_id=eq.${encodeURIComponent(String(id))}`, {
+            signature: signature || null,
+            status: 'failed',
+            error_message: errorMessage || 'Transaction failed or cancelled',
+            updated_at: new Date().toISOString(),
+          });
+        }
+        return res.status(200).json({ status: '00', message: 'Marked failed' });
       }
       case 'process':
         if (!productCode || !id) return res.status(400).json({ status: '99', message: 'productCode and id are required' });
