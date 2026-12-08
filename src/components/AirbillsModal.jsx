@@ -33,6 +33,8 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
   const [phone, setPhone] = useState('');
   const [network, setNetwork] = useState({ id: '01', name: 'MTN' });
   const [checkingNet, setCheckingNet] = useState(false);
+  const [phoneError, setPhoneError] = useState('');
+  const [phoneValid, setPhoneValid] = useState(false);
   const [amount, setAmount] = useState('');
   const [items, setItems] = useState([]);
   const [loadingItems, setLoadingItems] = useState(false);
@@ -102,16 +104,34 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
   }, [cfg?.listType]);
 
   useEffect(() => {
-    if ((feature !== 'Airtime' && feature !== 'Data') || phone.trim().length < 11) return;
+    if (feature !== 'Airtime' && feature !== 'Data') return;
+    const cleaned = phone.trim();
+    if (cleaned.length < 11) {
+      setPhoneError('');
+      setPhoneValid(false);
+      return;
+    }
     let cancelled = false;
     setCheckingNet(true);
-    callAirbills({ action: 'network-checker', phone: phone.trim() })
+    setPhoneError('');
+    callAirbills({ action: 'network-checker', phone: cleaned })
       .then((res) => {
-        if (!cancelled && res.data?.network_id && !res.data?.error) {
+        if (cancelled) return;
+        if (res.data?.error || !res.data?.network_id) {
+          setPhoneValid(false);
+          setPhoneError('Invalid Nigerian phone number');
+        } else {
           setNetwork({ id: res.data.network_id, name: res.data.network || 'MTN' });
+          setPhoneValid(true);
+          setPhoneError('');
         }
       })
-      .catch(() => {})
+      .catch(() => {
+        if (!cancelled) {
+          setPhoneValid(false);
+          setPhoneError('Unable to verify phone number');
+        }
+      })
       .finally(() => {
         if (!cancelled) setCheckingNet(false);
       });
@@ -154,6 +174,10 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
 
     if (!effectiveWallet) {
       setError('Please connect or create a Solana wallet first.');
+      return;
+    }
+    if ((feature === 'Airtime' || feature === 'Data') && (!phoneValid || phoneError)) {
+      setError(phoneError || 'Please enter a valid 11-digit Nigerian phone number.');
       return;
     }
     if (feature === 'Electricity' && !meterValidated) {
@@ -420,7 +444,7 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', color: 'rgba(240,246,255,0.7)', marginBottom: '4px' }}>
                 <span>Phone Number</span>
-                <span>{checkingNet ? 'Detecting...' : `${network.name} (${network.id})`}</span>
+                <span>{checkingNet ? 'Detecting...' : phoneValid ? `${network.name} (${network.id})` : ''}</span>
               </div>
               <input
                 type="tel"
@@ -430,6 +454,11 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
                 onChange={(e) => setPhone(e.target.value)}
                 style={inputStyle}
               />
+              {phoneError && (
+                <div style={{ fontSize: '11px', color: '#f87171', marginTop: '4px' }}>
+                  {phoneError}
+                </div>
+              )}
             </div>
           )}
 
