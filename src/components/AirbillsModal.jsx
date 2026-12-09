@@ -239,11 +239,14 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
       }
 
       let sig;
-      if (adapterSendTransaction && connection) {
+      if (adapterPublicKey && adapterSendTransaction && connection) {
         sig = await adapterSendTransaction(tx, connection);
-      } else if (adapterSignTransaction && connection) {
+      } else if (adapterPublicKey && adapterSignTransaction && connection) {
         const signed = await adapterSignTransaction(tx);
         sig = await connection.sendRawTransaction(signed.serialize());
+      } else if (window?.fiatwallet?.signAndSendTransaction) {
+        const sent = await window.fiatwallet.signAndSendTransaction(tx);
+        sig = typeof sent === 'string' ? sent : sent?.signature;
       } else if (window?.solana?.signAndSendTransaction) {
         const sent = await window.solana.signAndSendTransaction(tx);
         sig = typeof sent === 'string' ? sent : sent?.signature;
