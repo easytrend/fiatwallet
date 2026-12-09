@@ -339,11 +339,11 @@ export default async function handler(req, res) {
 
       let currentRefRank = 1;
       for (let i = 0; i < referralList.length; i++) {
-        if (i > 0 && (referralList[i].total_referred_users < referralList[i - 1].total_referred_users || referralList[i].total_points < referralList[i - 1].total_points)) {
+        if (i > 0 && (referralList[i].total_referred_users < referralList[i - 1].total_referred_users || referralList[i].referral_points < referralList[i - 1].referral_points)) {
           currentRefRank = i + 1;
         }
         referralList[i].rank = currentRefRank;
-        const tierInfo = getTier(referralList[i].total_points);
+        const tierInfo = getTier(referralList[i].referral_points);
         referralList[i].tier = tierInfo.name;
       }
 

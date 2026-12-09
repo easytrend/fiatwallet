@@ -533,7 +533,7 @@ export default function LeaderboardModal({ isOpen, onClose, walletAddress, onOpe
                         fontWeight: '800',
                         color: 'var(--lime, #a3e635)',
                       }}>
-                        {Math.floor(Number(item.total_points) || 0).toLocaleString()} pts
+                        {Math.floor(Number(activeTab === 'referrals' ? item.referral_points : item.total_points) || 0).toLocaleString()} pts
                       </div>
                     </div>
                   ))}
@@ -602,7 +602,7 @@ export default function LeaderboardModal({ isOpen, onClose, walletAddress, onOpe
                           {item.tier}
                         </span>
                         <span style={{ width: '90px', textAlign: 'right', fontWeight: '700', color: 'white' }}>
-                          {Math.floor(Number(item.total_points) || 0).toLocaleString()}
+                          {Math.floor(Number(activeTab === 'referrals' ? item.referral_points : item.total_points) || 0).toLocaleString()}
                         </span>
                       </div>
                     );
@@ -637,7 +637,7 @@ export default function LeaderboardModal({ isOpen, onClose, walletAddress, onOpe
                             {item.tier}
                           </span>
                           <span style={{ width: '90px', textAlign: 'right', fontWeight: '700', color: 'white' }}>
-                            {Math.floor(Number(item.total_points) || 0).toLocaleString()}
+                            {Math.floor(Number(activeTab === 'referrals' ? item.referral_points : item.total_points) || 0).toLocaleString()}
                           </span>
                         </div>
                       );
