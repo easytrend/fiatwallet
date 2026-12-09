@@ -390,6 +390,25 @@ export default function App() {
   const [showReferralLeaderboardModal, setShowReferralLeaderboardModal] = useState(false);
   const [showClaimModal, setShowClaimModal] = useState(false);
   const [showSwapModal, setShowSwapModal] = useState(false);
+
+  // Clear stale/revoked PajCash sessions from localStorage if missing in Supabase paj_sessions
+  useEffect(() => {
+    const w = effectivePublicKey ? effectivePublicKey.toBase58() : (localStorage.getItem('paj_manual_wallet') || '');
+    if (!w) return;
+    const hasCached = localStorage.getItem('paj_manual_sessionToken') || localStorage.getItem(`paj_sessionToken_${w}`);
+    if (!hasCached) return;
+    import('./services/supabase').then(({ loadSession }) => {
+      if (!loadSession) return;
+      loadSession(w).then((row) => {
+        if (!row) {
+          localStorage.removeItem('paj_manual_sessionToken');
+          localStorage.removeItem('paj_manual_sessionExpiry');
+          localStorage.removeItem(`paj_sessionToken_${w}`);
+          localStorage.removeItem(`paj_sessionExpiry_${w}`);
+        }
+      }).catch(() => {});
+    }).catch(() => {});
+  }, [effectivePublicKey]);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [walletApprovalRequest, setWalletApprovalRequest] = useState(null);
   const [showApkInstallModal, setShowApkInstallModal] = useState(false);
