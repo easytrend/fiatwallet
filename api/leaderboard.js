@@ -299,12 +299,8 @@ export default async function handler(req, res) {
         .sort((a, b) => b.total_points - a.total_points);
 
       // Assign dense rank
-      let currentRank = 1;
       for (let i = 0; i < sorted.length; i++) {
-        if (i > 0 && sorted[i].total_points < sorted[i - 1].total_points) {
-          currentRank = i + 1;
-        }
-        sorted[i].rank = currentRank;
+        sorted[i].rank = i + 1;
       }
       aggregated = sorted;
 
@@ -337,12 +333,8 @@ export default async function handler(req, res) {
           return b.referral_points - a.referral_points;
         });
 
-      let currentRefRank = 1;
       for (let i = 0; i < referralList.length; i++) {
-        if (i > 0 && referralList[i].referral_points < referralList[i - 1].referral_points) {
-          currentRefRank = i + 1;
-        }
-        referralList[i].rank = currentRefRank;
+        referralList[i].rank = i + 1;
         const tierInfo = getTier(referralList[i].referral_points);
         referralList[i].tier = tierInfo.name;
       }
