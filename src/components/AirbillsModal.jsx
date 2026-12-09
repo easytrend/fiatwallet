@@ -322,10 +322,11 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
           action: 'mark-failed',
           id: createdTxId,
           signature: sentSig || null,
-          errorMessage: err.message || 'Payment failed',
+          errorMessage: err?.message || (typeof err === 'string' ? err : JSON.stringify(err)) || 'Payment failed',
         }).catch(() => {});
       }
-      setError(err.message || 'Payment failed');
+      const errMsg = err?.message || (typeof err === 'string' ? err : JSON.stringify(err)) || 'Payment failed';
+      setError(errMsg);
       setStatusMsg('');
     } finally {
       setSubmitting(false);
