@@ -169,6 +169,7 @@ export default function AirbillsModal({ feature, walletAddress, onClose }) {
 
   const handlePay = async (e) => {
     e.preventDefault();
+    if (submitting) return;
     setError('');
     setSuccess('');
 
