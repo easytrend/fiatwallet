@@ -324,13 +324,10 @@ export default async function handler(req, res) {
         })
         .filter(e => e.total_referred_users > 0 || e.referral_points > 0)
         .sort((a, b) => {
-          if (b.total_referred_users !== a.total_referred_users) {
-            return b.total_referred_users - a.total_referred_users;
+          if (b.referral_points !== a.referral_points) {
+            return b.referral_points - a.referral_points;
           }
-          if (b.total_points !== a.total_points) {
-            return b.total_points - a.total_points;
-          }
-          return b.referral_points - a.referral_points;
+          return b.total_referred_users - a.total_referred_users;
         });
 
       for (let i = 0; i < referralList.length; i++) {
