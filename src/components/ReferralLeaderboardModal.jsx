@@ -460,7 +460,7 @@ export default function ReferralLeaderboardModal({ isOpen, onClose, walletAddres
                       {item.total_referred_users || 0}
                     </span>
                     <span style={{ width: '110px', textAlign: 'right', fontWeight: '700', color: 'var(--lime, #a3e635)', fontFamily: 'var(--mono, monospace)' }}>
-                      {Math.floor(Number(item.total_points !== undefined ? item.total_points : item.referral_points) || 0).toLocaleString()}
+                      {Math.floor(Number(item.referral_points) || 0).toLocaleString()}
                     </span>
                   </div>
                 );
