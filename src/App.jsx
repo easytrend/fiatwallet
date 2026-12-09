@@ -393,7 +393,7 @@ export default function App() {
 
   // Clear stale/revoked PajCash sessions from localStorage if missing in Supabase paj_sessions
   useEffect(() => {
-    const w = effectivePublicKey ? effectivePublicKey.toBase58() : (localStorage.getItem('paj_manual_wallet') || '');
+    const w = localStorage.getItem('fw_wallet_pubkey') || localStorage.getItem('paj_manual_wallet') || '';
     if (!w) return;
     const hasCached = localStorage.getItem('paj_manual_sessionToken') || localStorage.getItem(`paj_sessionToken_${w}`);
     if (!hasCached) return;
@@ -408,7 +408,7 @@ export default function App() {
         }
       }).catch(() => {});
     }).catch(() => {});
-  }, [effectivePublicKey]);
+  }, []);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [walletApprovalRequest, setWalletApprovalRequest] = useState(null);
   const [showApkInstallModal, setShowApkInstallModal] = useState(false);
