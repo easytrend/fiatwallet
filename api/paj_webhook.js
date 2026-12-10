@@ -661,7 +661,7 @@ export default async function handler(req, res) {
         order_id: orderId,
         signature: signature || `pending_${txType}_${orderId}`,
         transaction_type: txType,
-        token_symbol: payload.tokenSymbol || payload.token || payload.currency || 'USDC',
+        token_symbol: payload.tokenSymbol || payload.token || (payload.currency && payload.currency !== 'NGN' ? payload.currency : '') || 'USDC',
         crypto_amount: cryptoAmt,
         usd_value: cryptoAmt,
         fiat_currency: payload.fiatCurrency || 'NGN',
