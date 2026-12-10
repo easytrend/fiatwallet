@@ -200,6 +200,35 @@ export default async function handler(req, res) {
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
   }
+  if (req.method === 'POST' && req.body?.logP2P) {
+    const sbUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
+    const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+    const { orderId, payload } = req.body || {};
+    if (!sbUrl || !sbKey || !orderId || !payload) return res.status(200).json({ ok: false });
+    try {
+      const check = await fetch(`${sbUrl}/rest/v1/p2p_transactions?order_id=eq.${encodeURIComponent(String(orderId))}&select=id`, {
+        headers: { apikey: sbKey, Authorization: `Bearer ${sbKey}` },
+      });
+      const rows = check.ok ? await check.json() : [];
+      const method = Array.isArray(rows) && rows.length > 0 ? 'PATCH' : 'POST';
+      const url = method === 'PATCH'
+        ? `${sbUrl}/rest/v1/p2p_transactions?order_id=eq.${encodeURIComponent(String(orderId))}`
+        : `${sbUrl}/rest/v1/p2p_transactions`;
+      await fetch(url, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: sbKey,
+          Authorization: `Bearer ${sbKey}`,
+          Prefer: 'return=minimal',
+        },
+        body: JSON.stringify(payload),
+      });
+      return res.status(200).json({ ok: true });
+    } catch (_) {
+      return res.status(200).json({ ok: false });
+    }
+  }
   if (req.method === 'POST' && req.body?.airbills) {
     return handleAirbills(req, res);
   }
