@@ -446,7 +446,7 @@ export default async function handler(req, res) {
                       user_address: userWalletStr,
                       order_id: memoOrderId,
                       transaction_type: 'p2p_offramp',
-                      token_symbol: pajData.currency || 'USDC',
+                      token_symbol: pajData.tokenSymbol || pajData.token || (pajData.currency && pajData.currency !== 'NGN' ? pajData.currency : '') || 'USDC',
                       crypto_amount: parseFloat(pajData.amount) || 0,
                       fiat_currency: pajData.fiatCurrency || 'NGN',
                       fiat_amount: parseFloat(pajData.fiatAmount) || 0,
