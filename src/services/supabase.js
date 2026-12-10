@@ -200,6 +200,16 @@ export async function logP2PTransaction({
       }
     }
 
+    if (p2pError) {
+      try {
+        await fetch('/api/paj_config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ logP2P: true, orderId: String(orderId), payload }),
+        });
+      } catch (_) {}
+    }
+
     // --- transactions (secondary ledger table) ---
     const txPayload = {
       signature: actualSignature,
