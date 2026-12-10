@@ -641,20 +641,37 @@ export default async function handler(req, res) {
       // Order record not found in Supabase (e.g. created on external portal or direct)
       // Auto-insert backfill so history matches PajCash
       const txType = (payload.transactionType === 'ON_RAMP' || payload.type === 'p2p_onramp') ? 'p2p_onramp' : 'p2p_offramp';
+      const userAddr = payload.recipient || payload.userAddress || null;
+      const cryptoAmt = Number(payload.cryptoAmount || payload.usdcAmount || payload.amount || 0);
+      let resolvedEmail = payload.email || payload.userEmail || null;
+      if (!resolvedEmail && userAddr) {
+        try {
+          const { data: sessRow } = await supabase
+            .from('paj_sessions')
+            .select('email')
+            .eq('wallet_address', userAddr)
+            .not('email', 'is', null)
+            .order('updated_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (sessRow?.email) resolvedEmail = sessRow.email;
+        } catch (_) {}
+      }
       const insertRecord = {
         order_id: orderId,
         signature: signature || `pending_${txType}_${orderId}`,
         transaction_type: txType,
-        token_symbol: payload.currency || payload.tokenSymbol || 'USDC',
-        crypto_amount: Number(payload.amount || payload.cryptoAmount || payload.usdcAmount || 0),
-        usd_value: Number(payload.amount || payload.cryptoAmount || payload.usdcAmount || 0),
+        token_symbol: payload.tokenSymbol || payload.token || payload.currency || 'USDC',
+        crypto_amount: cryptoAmt,
+        usd_value: cryptoAmt,
         fiat_currency: payload.fiatCurrency || 'NGN',
         fiat_amount: Number(payload.fiatAmount || 0),
         status: supabaseStatus,
         bank_name: payload.bank || payload.bankName || null,
         account_number: payload.accountNumber || null,
         account_name: payload.accountName || null,
-        user_address: payload.recipient || payload.userAddress || null,
+        user_address: userAddr,
+        user_email: resolvedEmail,
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
       };
