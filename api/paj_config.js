@@ -239,10 +239,13 @@ export default async function handler(req, res) {
       if (action === 'signup') {
         const resUp = await fetch(`${sbUrl}/rest/v1/partners`, {
           method: 'POST',
-          headers: { ...sbHeaders, Prefer: 'return=representation,resolution=merge-duplicates' },
+          headers: { ...sbHeaders, Prefer: 'return=representation' },
           body: JSON.stringify({ name, email: email.toLowerCase(), password_hash: passwordHash, status: 'active' }),
         });
         const rows = await resUp.json();
+        if (resUp.status === 409 || rows?.code === '23505') {
+          return res.status(409).json({ ok: false, message: 'An account with this email already exists. Please sign in.' });
+        }
         return res.status(200).json({ ok: resUp.ok, partner: Array.isArray(rows) ? rows[0] : rows });
       }
       if (action === 'signin') {
