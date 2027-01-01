@@ -37,6 +37,8 @@ export default function DevDashboard() {
   const [verifyPassword, setVerifyPassword] = useState('');
   const [authError, setAuthError] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
+  const [otpInput, setOtpInput] = useState('');
+  const [otpMsg, setOtpMsg] = useState('');
 
   const [tab, setTab] = useState('keys'); // 'keys' | 'docs' | 'logs'
   const [webhookUrl, setWebhookUrl] = useState('');
@@ -105,6 +107,7 @@ export default function DevDashboard() {
         name: res.partner.name,
         email: res.partner.email,
         webhook_url: res.partner.webhook_url || '',
+        email_verified: Boolean(res.partner.email_verified),
       };
       try { localStorage.setItem('fw_dev_partner', JSON.stringify(userObj)); } catch {}
       setPartner(userObj);
@@ -181,6 +184,61 @@ export default function DevDashboard() {
     boxSizing: 'border-box',
     outline: 'none',
   };
+
+  const handleVerifyOtp = async (e) => {
+    e.preventDefault();
+    setOtpMsg('');
+    const res = await callPartnerApi({ action: 'verify_email', partnerId: partner.id, code: otpInput });
+    if (!res.ok) {
+      setOtpMsg(res.message || 'Invalid code');
+      return;
+    }
+    const updated = { ...partner, email_verified: true };
+    try { localStorage.setItem('fw_dev_partner', JSON.stringify(updated)); } catch {}
+    setPartner(updated);
+  };
+
+  const handleResendOtp = async () => {
+    setOtpMsg('Sending...');
+    await callPartnerApi({ action: 'resend_code', partnerId: partner.id, email: partner.email, name: partner.name });
+    setOtpMsg('A new 6-digit code has been sent to your email.');
+  };
+
+  if (partner && !partner.email_verified) {
+    return (
+      <div style={{ minHeight: '100vh', background: '#050b14', color: '#f0f6ff', fontFamily: "'Space Grotesk', sans-serif", display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px 16px' }}>
+        <div style={{ ...cardStyle, width: '100%', maxWidth: '400px', padding: '26px 22px' }}>
+          <div style={{ fontSize: '18px', fontWeight: '800', marginBottom: '6px' }}>Verify Your Email</div>
+          <div style={{ fontSize: '13px', color: 'rgba(240,246,255,0.65)', marginBottom: '16px' }}>
+            We sent a 6-digit verification code to <strong>{partner.email}</strong>.
+          </div>
+          <form onSubmit={handleVerifyOtp} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <input
+              type="text"
+              required
+              maxLength={6}
+              placeholder="Enter 6-digit code"
+              value={otpInput}
+              onChange={(e) => setOtpInput(e.target.value)}
+              style={{ ...inputStyle, textAlign: 'center', fontSize: '18px', letterSpacing: '4px', fontWeight: '700' }}
+            />
+            {otpMsg && <div style={{ fontSize: '12px', color: '#a3e635', textAlign: 'center' }}>{otpMsg}</div>}
+            <button type="submit" style={{ width: '100%', padding: '11px', borderRadius: '12px', border: 'none', background: '#a3e635', color: '#050b14', fontWeight: '800', fontSize: '14px', cursor: 'pointer' }}>
+              Verify Email
+            </button>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '4px' }}>
+              <button type="button" onClick={handleResendOtp} style={{ background: 'none', border: 'none', color: '#a3e635', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}>
+                Resend Code
+              </button>
+              <button type="button" onClick={handleLogout} style={{ background: 'none', border: 'none', color: '#f87171', fontSize: '12px', fontWeight: '700', cursor: 'pointer' }}>
+                Log Out
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    );
+  }
 
   if (!partner) {
     return (

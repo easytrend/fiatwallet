@@ -234,26 +234,69 @@ export default async function handler(req, res) {
     const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
     if (!sbUrl || !sbKey) return res.status(500).json({ ok: false, message: 'Supabase not configured' });
     const sbHeaders = { 'Content-Type': 'application/json', apikey: sbKey, Authorization: `Bearer ${sbKey}` };
-    const { action, name, email, passwordHash, partnerId, label, keyPrefix, keyHash, keyId, webhookUrl } = req.body || {};
+    const { action, name, email, passwordHash, partnerId, label, keyPrefix, keyHash, keyId, webhookUrl, code } = req.body || {};
+    const sendVerificationEmail = async (toEmail, projName, otpCode) => {
+      const resendKey = process.env.RESEND_API_KEY;
+      if (!resendKey) return;
+      try {
+        await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${resendKey}` },
+          body: JSON.stringify({
+            from: 'FiatWallet Developers <noreply@fiatwallet.app>',
+            to: [toEmail],
+            subject: `Your FiatWallet Developer Verification Code: ${otpCode}`,
+            html: `<div style="font-family:sans-serif;padding:20px;background:#050b14;color:#f0f6ff;border-radius:12px;"><h2 style="color:#a3e635;">FiatWallet Developers</h2><p>Hi <strong>${projName || 'Partner'}</strong>,</p><p>Your 6-digit verification code is:</p><div style="font-size:28px;font-weight:800;letter-spacing:6px;color:#a3e635;margin:16px 0;">${otpCode}</div><p style="font-size:12px;color:#94a3b8;">Enter this code in the Developer Dashboard to activate your account.</p></div>`,
+          }),
+        });
+      } catch (_) {}
+    };
     try {
       if (action === 'signup') {
+        const otpCode = String(Math.floor(100000 + Math.random() * 900000));
+        const cleanEmail = email.toLowerCase();
         const resUp = await fetch(`${sbUrl}/rest/v1/partners`, {
           method: 'POST',
           headers: { ...sbHeaders, Prefer: 'return=representation' },
-          body: JSON.stringify({ name, email: email.toLowerCase(), password_hash: passwordHash, status: 'active' }),
+          body: JSON.stringify({ name, email: cleanEmail, password_hash: passwordHash, status: 'active', email_verified: false, verification_code: otpCode }),
         });
         const rows = await resUp.json();
         if (resUp.status === 409 || rows?.code === '23505') {
           return res.status(409).json({ ok: false, message: 'An account with this email already exists. Please sign in.' });
         }
+        if (resUp.ok) await sendVerificationEmail(cleanEmail, name, otpCode);
         return res.status(200).json({ ok: resUp.ok, partner: Array.isArray(rows) ? rows[0] : rows });
       }
+      if (action === 'verify_email' && partnerId && code) {
+        const r = await fetch(`${sbUrl}/rest/v1/partners?id=eq.${encodeURIComponent(partnerId)}&select=id,verification_code`, { headers: sbHeaders });
+        const rows = await r.json();
+        const p = Array.isArray(rows) ? rows[0] : null;
+        if (!p || p.verification_code !== String(code).trim()) {
+          return res.status(400).json({ ok: false, message: 'Invalid verification code.' });
+        }
+        await fetch(`${sbUrl}/rest/v1/partners?id=eq.${encodeURIComponent(partnerId)}`, {
+          method: 'PATCH',
+          headers: sbHeaders,
+          body: JSON.stringify({ email_verified: true, verification_code: null }),
+        });
+        return res.status(200).json({ ok: true });
+      }
+      if (action === 'resend_code' && partnerId) {
+        const otpCode = String(Math.floor(100000 + Math.random() * 900000));
+        await fetch(`${sbUrl}/rest/v1/partners?id=eq.${encodeURIComponent(partnerId)}`, {
+          method: 'PATCH',
+          headers: sbHeaders,
+          body: JSON.stringify({ verification_code: otpCode }),
+        });
+        await sendVerificationEmail(email, name, otpCode);
+        return res.status(200).json({ ok: true });
+      }
       if (action === 'signin') {
-        const r = await fetch(`${sbUrl}/rest/v1/partners?email=eq.${encodeURIComponent(email.toLowerCase())}&select=id,name,email,password_hash,webhook_url,status`, { headers: sbHeaders });
+        const r = await fetch(`${sbUrl}/rest/v1/partners?email=eq.${encodeURIComponent(email.toLowerCase())}&select=id,name,email,password_hash,webhook_url,status,email_verified`, { headers: sbHeaders });
         const rows = await r.json();
         const p = Array.isArray(rows) ? rows[0] : null;
         if (!p || p.password_hash !== passwordHash) return res.status(401).json({ ok: false, message: 'Invalid email or password' });
-        return res.status(200).json({ ok: true, partner: { id: p.id, name: p.name, email: p.email, webhook_url: p.webhook_url } });
+        return res.status(200).json({ ok: true, partner: { id: p.id, name: p.name, email: p.email, webhook_url: p.webhook_url, email_verified: Boolean(p.email_verified) } });
       }
       if (action === 'dashboard' && partnerId) {
         const [kRes, txRes] = await Promise.all([
