@@ -8,21 +8,82 @@ function generateApiKey() {
 }
 
 export default function DevDashboard() {
+  const [partner, setPartner] = useState(() => {
+    try {
+      const saved = localStorage.getItem('fw_dev_partner');
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [authMode, setAuthMode] = useState('signup'); // 'signup' | 'signin'
+  const [projectName, setProjectName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [verifyPassword, setVerifyPassword] = useState('');
+  const [authError, setAuthError] = useState('');
+
   const [tab, setTab] = useState('keys'); // 'keys' | 'docs' | 'logs'
-  const [partnerName, setPartnerName] = useState('Acme Pay');
-  const [webhookUrl, setWebhookUrl] = useState('https://api.acmepay.com/webhooks/fiatwallet');
-  const [keys, setKeys] = useState([
-    {
-      id: '1',
-      label: 'Production Offramp',
-      prefix: 'fw_live_9a4f2c...e81b',
-      createdAt: new Date().toLocaleDateString(),
-      active: true,
-    },
-  ]);
+  const [webhookUrl, setWebhookUrl] = useState('');
+  const [keys, setKeys] = useState([]);
   const [newKeyLabel, setNewKeyLabel] = useState('');
   const [revealedKey, setRevealedKey] = useState('');
   const [copied, setCopied] = useState(false);
+
+  const handleAuth = (e) => {
+    e.preventDefault();
+    setAuthError('');
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !password) {
+      setAuthError('Email and password are required.');
+      return;
+    }
+    if (authMode === 'signup') {
+      if (!projectName.trim()) {
+        setAuthError('Project name is required.');
+        return;
+      }
+      if (password.length < 6) {
+        setAuthError('Password must be at least 6 characters.');
+        return;
+      }
+      if (password !== verifyPassword) {
+        setAuthError('Passwords do not match.');
+        return;
+      }
+      const userObj = { name: projectName.trim(), email: cleanEmail };
+      try {
+        localStorage.setItem(`fw_dev_account_${cleanEmail}`, JSON.stringify({ ...userObj, password }));
+        localStorage.setItem('fw_dev_partner', JSON.stringify(userObj));
+      } catch {}
+      setPartner(userObj);
+    } else {
+      try {
+        const stored = localStorage.getItem(`fw_dev_account_${cleanEmail}`);
+        if (!stored) {
+          setAuthError('No partner account found for this email. Please sign up first.');
+          return;
+        }
+        const parsed = JSON.parse(stored);
+        if (parsed.password !== password) {
+          setAuthError('Incorrect password.');
+          return;
+        }
+        const userObj = { name: parsed.name, email: parsed.email };
+        localStorage.setItem('fw_dev_partner', JSON.stringify(userObj));
+        setPartner(userObj);
+      } catch {
+        setAuthError('Unable to sign in.');
+      }
+    }
+  };
+
+  const handleLogout = () => {
+    try { localStorage.removeItem('fw_dev_partner'); } catch {}
+    setPartner(null);
+    setPassword('');
+    setVerifyPassword('');
+  };
 
   const handleCreateKey = (e) => {
     e.preventDefault();
@@ -72,6 +133,136 @@ export default function DevDashboard() {
     outline: 'none',
   };
 
+  if (!partner) {
+    return (
+      <div style={{
+        minHeight: '100vh',
+        background: '#050b14',
+        color: '#f0f6ff',
+        fontFamily: "'Space Grotesk', sans-serif",
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '20px 16px',
+      }}>
+        <div style={{ ...cardStyle, width: '100%', maxWidth: '420px', padding: '26px 22px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '6px' }}>
+            <span style={{ fontSize: '20px', fontWeight: '800', color: 'white' }}>FiatWallet</span>
+            <span style={{ background: '#a3e635', color: '#050b14', fontSize: '10.5px', fontWeight: '800', padding: '2px 8px', borderRadius: '999px' }}>
+              DEVELOPERS
+            </span>
+          </div>
+          <div style={{ fontSize: '13px', color: 'rgba(240,246,255,0.6)', marginBottom: '18px' }}>
+            {authMode === 'signup'
+              ? 'Create a partner account to manage Offramp API keys and transaction history.'
+              : 'Sign in to your partner dashboard.'}
+          </div>
+
+          <div style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
+            {[
+              { id: 'signup', label: 'Sign Up' },
+              { id: 'signin', label: 'Sign In' },
+            ].map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => { setAuthMode(m.id); setAuthError(''); }}
+                style={{
+                  flex: 1,
+                  padding: '9px',
+                  borderRadius: '10px',
+                  border: authMode === m.id ? '1px solid #a3e635' : '1px solid rgba(255,255,255,0.1)',
+                  background: authMode === m.id ? 'rgba(163,230,53,0.15)' : 'rgba(255,255,255,0.04)',
+                  color: authMode === m.id ? '#a3e635' : 'rgba(240,246,255,0.75)',
+                  fontWeight: '700',
+                  fontSize: '13px',
+                  cursor: 'pointer',
+                }}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+
+          <form onSubmit={handleAuth} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            {authMode === 'signup' && (
+              <div>
+                <div style={{ fontSize: '12px', color: 'rgba(240,246,255,0.7)', marginBottom: '4px' }}>Project Name</div>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Acme Pay"
+                  value={projectName}
+                  onChange={(e) => setProjectName(e.target.value)}
+                  style={inputStyle}
+                />
+              </div>
+            )}
+            <div>
+              <div style={{ fontSize: '12px', color: 'rgba(240,246,255,0.7)', marginBottom: '4px' }}>Email</div>
+              <input
+                type="email"
+                required
+                placeholder="dev@yourproject.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                style={inputStyle}
+              />
+            </div>
+            <div>
+              <div style={{ fontSize: '12px', color: 'rgba(240,246,255,0.7)', marginBottom: '4px' }}>Password</div>
+              <input
+                type="password"
+                required
+                placeholder="Minimum 6 characters"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                style={inputStyle}
+              />
+            </div>
+            {authMode === 'signup' && (
+              <div>
+                <div style={{ fontSize: '12px', color: 'rgba(240,246,255,0.7)', marginBottom: '4px' }}>Verify Password</div>
+                <input
+                  type="password"
+                  required
+                  placeholder="Re-enter password"
+                  value={verifyPassword}
+                  onChange={(e) => setVerifyPassword(e.target.value)}
+                  style={inputStyle}
+                />
+              </div>
+            )}
+
+            {authError && (
+              <div style={{ fontSize: '12px', color: '#f87171', background: 'rgba(248,113,113,0.1)', padding: '8px 10px', borderRadius: '10px' }}>
+                {authError}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              style={{
+                width: '100%',
+                padding: '11px',
+                borderRadius: '12px',
+                border: 'none',
+                background: '#a3e635',
+                color: '#050b14',
+                fontWeight: '800',
+                fontSize: '14px',
+                cursor: 'pointer',
+                marginTop: '4px',
+              }}
+            >
+              {authMode === 'signup' ? 'Create Partner Account' : 'Sign In'}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div style={{
       minHeight: '100vh',
@@ -85,29 +276,47 @@ export default function DevDashboard() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '24px' }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <span style={{ fontSize: '20px', fontWeight: '800', color: 'white' }}>FiatWallet</span>
+              <span style={{ fontSize: '20px', fontWeight: '800', color: 'white' }}>{partner.name}</span>
               <span style={{ background: '#a3e635', color: '#050b14', fontSize: '11px', fontWeight: '800', padding: '2px 8px', borderRadius: '999px' }}>
                 DEVELOPERS
               </span>
             </div>
             <div style={{ fontSize: '13px', color: 'rgba(240,246,255,0.6)', marginTop: '4px' }}>
-              Partner Offramp API Dashboard · Crypto-to-NGN Payouts
+              {partner.email} · Partner Offramp API Dashboard
             </div>
           </div>
-          <a
-            href="/"
-            style={{
-              padding: '8px 14px',
-              borderRadius: '10px',
-              border: '1px solid rgba(255,255,255,0.14)',
-              color: 'white',
-              textDecoration: 'none',
-              fontSize: '12.5px',
-              fontWeight: '600',
-            }}
-          >
-            ← Back to Wallet
-          </a>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <a
+              href="/"
+              style={{
+                padding: '8px 14px',
+                borderRadius: '10px',
+                border: '1px solid rgba(255,255,255,0.14)',
+                color: 'white',
+                textDecoration: 'none',
+                fontSize: '12.5px',
+                fontWeight: '600',
+              }}
+            >
+              ← Wallet
+            </a>
+            <button
+              type="button"
+              onClick={handleLogout}
+              style={{
+                padding: '8px 14px',
+                borderRadius: '10px',
+                border: '1px solid rgba(248,113,113,0.35)',
+                background: 'transparent',
+                color: '#f87171',
+                fontSize: '12.5px',
+                fontWeight: '700',
+                cursor: 'pointer',
+              }}
+            >
+              Log Out
+            </button>
+          </div>
         </div>
 
         {/* Navigation Tabs */}
@@ -115,7 +324,7 @@ export default function DevDashboard() {
           {[
             { id: 'keys', label: 'API Keys' },
             { id: 'docs', label: 'Offramp API Docs' },
-            { id: 'logs', label: 'Webhook & Logs' },
+            { id: 'logs', label: 'Transaction History & Webhooks' },
           ].map((t) => (
             <button
               key={t.id}
@@ -203,58 +412,64 @@ export default function DevDashboard() {
 
             <div style={cardStyle}>
               <div style={{ fontSize: '15px', fontWeight: '700', marginBottom: '12px' }}>Your API Keys</div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {keys.map((k) => (
-                  <div
-                    key={k.id}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      padding: '12px',
-                      borderRadius: '12px',
-                      background: 'rgba(255,255,255,0.04)',
-                      border: '1px solid rgba(255,255,255,0.07)',
-                      gap: '10px',
-                      flexWrap: 'wrap',
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontWeight: '700', fontSize: '13.5px' }}>{k.label}</div>
-                      <div style={{ fontSize: '12px', color: 'rgba(240,246,255,0.55)', fontFamily: 'monospace' }}>
-                        {k.prefix} · Created {k.createdAt}
+              {keys.length === 0 ? (
+                <div style={{ fontSize: '13px', color: 'rgba(240,246,255,0.5)' }}>
+                  No API keys yet. Generate one above to get started.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {keys.map((k) => (
+                    <div
+                      key={k.id}
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        padding: '12px',
+                        borderRadius: '12px',
+                        background: 'rgba(255,255,255,0.04)',
+                        border: '1px solid rgba(255,255,255,0.07)',
+                        gap: '10px',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontWeight: '700', fontSize: '13.5px' }}>{k.label}</div>
+                        <div style={{ fontSize: '12px', color: 'rgba(240,246,255,0.55)', fontFamily: 'monospace' }}>
+                          {k.prefix} · Created {k.createdAt}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <span style={{
+                          fontSize: '11px',
+                          fontWeight: '700',
+                          color: k.active ? '#4ade80' : '#f87171',
+                        }}>
+                          {k.active ? 'Active' : 'Revoked'}
+                        </span>
+                        {k.active && (
+                          <button
+                            type="button"
+                            onClick={() => handleRevoke(k.id)}
+                            style={{
+                              padding: '5px 10px',
+                              borderRadius: '8px',
+                              border: '1px solid rgba(248,113,113,0.4)',
+                              background: 'transparent',
+                              color: '#f87171',
+                              fontSize: '11.5px',
+                              fontWeight: '700',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Revoke
+                          </button>
+                        )}
                       </div>
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <span style={{
-                        fontSize: '11px',
-                        fontWeight: '700',
-                        color: k.active ? '#4ade80' : '#f87171',
-                      }}>
-                        {k.active ? 'Active' : 'Revoked'}
-                      </span>
-                      {k.active && (
-                        <button
-                          type="button"
-                          onClick={() => handleRevoke(k.id)}
-                          style={{
-                            padding: '5px 10px',
-                            borderRadius: '8px',
-                            border: '1px solid rgba(248,113,113,0.4)',
-                            background: 'transparent',
-                            color: '#f87171',
-                            fontSize: '11.5px',
-                            fontWeight: '700',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          Revoke
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -289,22 +504,19 @@ export default function DevDashboard() {
           </div>
         )}
 
-        {/* Webhook & Logs Tab */}
+        {/* Transaction History & Webhooks Tab */}
         {tab === 'logs' && (
           <div style={cardStyle}>
-            <div style={{ fontSize: '15px', fontWeight: '700', marginBottom: '12px' }}>Partner Webhook Settings</div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '16px' }}>
-              <div>
-                <div style={{ fontSize: '12px', color: 'rgba(240,246,255,0.6)', marginBottom: '4px' }}>Partner Name</div>
-                <input value={partnerName} onChange={(e) => setPartnerName(e.target.value)} style={inputStyle} />
-              </div>
-              <div>
-                <div style={{ fontSize: '12px', color: 'rgba(240,246,255,0.6)', marginBottom: '4px' }}>Webhook URL</div>
-                <input value={webhookUrl} onChange={(e) => setWebhookUrl(e.target.value)} style={inputStyle} />
-              </div>
-            </div>
+            <div style={{ fontSize: '15px', fontWeight: '700', marginBottom: '12px' }}>Webhook URL</div>
+            <input
+              placeholder="https://api.yourproject.com/webhooks/fiatwallet"
+              value={webhookUrl}
+              onChange={(e) => setWebhookUrl(e.target.value)}
+              style={{ ...inputStyle, marginBottom: '16px' }}
+            />
+            <div style={{ fontSize: '15px', fontWeight: '700', marginBottom: '8px' }}>Transaction History</div>
             <div style={{ fontSize: '12.5px', color: 'rgba(240,246,255,0.5)' }}>
-              Recent partner offramp transactions and webhook deliveries will appear here once live.
+              No offramp transactions yet for {partner.name}. Once your API key is used, all orders and webhook deliveries will appear here.
             </div>
           </div>
         )}
