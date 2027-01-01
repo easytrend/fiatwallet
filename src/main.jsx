@@ -1,4 +1,5 @@
 import buffer from 'buffer';
+import DevDashboard from './components/DevDashboard.jsx';
 const Buffer = buffer.Buffer || buffer;
 globalThis.Buffer = Buffer;
 if (typeof window !== 'undefined') {
@@ -308,8 +309,15 @@ function Root() {
   );
 }
 
+const isDevPortal = typeof window !== 'undefined' && (
+  window.location.hostname.startsWith('dev.') ||
+  window.location.hostname.startsWith('developers.') ||
+  window.location.pathname === '/developers' ||
+  window.location.pathname === '/dev'
+);
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <Root />
+    {isDevPortal ? <DevDashboard /> : <Root />}
   </React.StrictMode>
 );
