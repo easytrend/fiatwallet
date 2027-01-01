@@ -229,6 +229,68 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: false });
     }
   }
+  if (req.method === 'POST' && req.body?.partner) {
+    const sbUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
+    const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+    if (!sbUrl || !sbKey) return res.status(500).json({ ok: false, message: 'Supabase not configured' });
+    const sbHeaders = { 'Content-Type': 'application/json', apikey: sbKey, Authorization: `Bearer ${sbKey}` };
+    const { action, name, email, passwordHash, partnerId, label, keyPrefix, keyHash, keyId, webhookUrl } = req.body || {};
+    try {
+      if (action === 'signup') {
+        const resUp = await fetch(`${sbUrl}/rest/v1/partners`, {
+          method: 'POST',
+          headers: { ...sbHeaders, Prefer: 'return=representation,resolution=merge-duplicates' },
+          body: JSON.stringify({ name, email: email.toLowerCase(), password_hash: passwordHash, status: 'active' }),
+        });
+        const rows = await resUp.json();
+        return res.status(200).json({ ok: resUp.ok, partner: Array.isArray(rows) ? rows[0] : rows });
+      }
+      if (action === 'signin') {
+        const r = await fetch(`${sbUrl}/rest/v1/partners?email=eq.${encodeURIComponent(email.toLowerCase())}&select=id,name,email,password_hash,webhook_url,status`, { headers: sbHeaders });
+        const rows = await r.json();
+        const p = Array.isArray(rows) ? rows[0] : null;
+        if (!p || p.password_hash !== passwordHash) return res.status(401).json({ ok: false, message: 'Invalid email or password' });
+        return res.status(200).json({ ok: true, partner: { id: p.id, name: p.name, email: p.email, webhook_url: p.webhook_url } });
+      }
+      if (action === 'dashboard' && partnerId) {
+        const [kRes, txRes] = await Promise.all([
+          fetch(`${sbUrl}/rest/v1/partner_api_keys?partner_id=eq.${encodeURIComponent(partnerId)}&order=created_at.desc&select=id,label,key_prefix,is_active,created_at`, { headers: sbHeaders }),
+          fetch(`${sbUrl}/rest/v1/partner_transactions?partner_id=eq.${encodeURIComponent(partnerId)}&order=created_at.desc&limit=50`, { headers: sbHeaders }),
+        ]);
+        const keys = kRes.ok ? await kRes.json() : [];
+        const transactions = txRes.ok ? await txRes.json() : [];
+        return res.status(200).json({ ok: true, keys, transactions });
+      }
+      if (action === 'create_key' && partnerId) {
+        const kRes = await fetch(`${sbUrl}/rest/v1/partner_api_keys`, {
+          method: 'POST',
+          headers: { ...sbHeaders, Prefer: 'return=representation' },
+          body: JSON.stringify({ partner_id: partnerId, label: label || 'Offramp Key', key_prefix: keyPrefix, key_hash: keyHash, is_active: true }),
+        });
+        const rows = await kRes.json();
+        return res.status(200).json({ ok: kRes.ok, key: Array.isArray(rows) ? rows[0] : rows });
+      }
+      if (action === 'revoke_key' && keyId) {
+        await fetch(`${sbUrl}/rest/v1/partner_api_keys?id=eq.${encodeURIComponent(keyId)}`, {
+          method: 'PATCH',
+          headers: sbHeaders,
+          body: JSON.stringify({ is_active: false }),
+        });
+        return res.status(200).json({ ok: true });
+      }
+      if (action === 'update_webhook' && partnerId) {
+        await fetch(`${sbUrl}/rest/v1/partners?id=eq.${encodeURIComponent(partnerId)}`, {
+          method: 'PATCH',
+          headers: sbHeaders,
+          body: JSON.stringify({ webhook_url: webhookUrl || null }),
+        });
+        return res.status(200).json({ ok: true });
+      }
+      return res.status(400).json({ ok: false, message: 'Invalid partner action' });
+    } catch (e) {
+      return res.status(500).json({ ok: false, message: e.message || 'Partner error' });
+    }
+  }
   if (req.method === 'POST' && req.body?.airbills) {
     return handleAirbills(req, res);
   }

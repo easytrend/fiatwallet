@@ -1,10 +1,24 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 
 function generateApiKey() {
   const bytes = new Uint8Array(24);
   crypto.getRandomValues(bytes);
   const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
   return `fw_live_${hex}`;
+}
+
+async function sha256Hex(str) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function callPartnerApi(payload) {
+  const res = await fetch('/api/paj_config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ partner: true, ...payload }),
+  });
+  return res.json();
 }
 
 export default function DevDashboard() {
@@ -22,15 +36,36 @@ export default function DevDashboard() {
   const [password, setPassword] = useState('');
   const [verifyPassword, setVerifyPassword] = useState('');
   const [authError, setAuthError] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
 
   const [tab, setTab] = useState('keys'); // 'keys' | 'docs' | 'logs'
   const [webhookUrl, setWebhookUrl] = useState('');
+  const [webhookSaved, setWebhookSaved] = useState(false);
   const [keys, setKeys] = useState([]);
+  const [transactions, setTransactions] = useState([]);
   const [newKeyLabel, setNewKeyLabel] = useState('');
   const [revealedKey, setRevealedKey] = useState('');
   const [copied, setCopied] = useState(false);
 
-  const handleAuth = (e) => {
+  const loadDashboard = async (partnerId) => {
+    if (!partnerId) return;
+    try {
+      const res = await callPartnerApi({ action: 'dashboard', partnerId });
+      if (res.ok) {
+        setKeys(Array.isArray(res.keys) ? res.keys : []);
+        setTransactions(Array.isArray(res.transactions) ? res.transactions : []);
+      }
+    } catch {}
+  };
+
+  useEffect(() => {
+    if (partner?.id) {
+      setWebhookUrl(partner.webhook_url || '');
+      loadDashboard(partner.id);
+    }
+  }, [partner?.id]);
+
+  const handleAuth = async (e) => {
     e.preventDefault();
     setAuthError('');
     const cleanEmail = email.trim().toLowerCase();
@@ -51,30 +86,32 @@ export default function DevDashboard() {
         setAuthError('Passwords do not match.');
         return;
       }
-      const userObj = { name: projectName.trim(), email: cleanEmail };
-      try {
-        localStorage.setItem(`fw_dev_account_${cleanEmail}`, JSON.stringify({ ...userObj, password }));
-        localStorage.setItem('fw_dev_partner', JSON.stringify(userObj));
-      } catch {}
-      setPartner(userObj);
-    } else {
-      try {
-        const stored = localStorage.getItem(`fw_dev_account_${cleanEmail}`);
-        if (!stored) {
-          setAuthError('No partner account found for this email. Please sign up first.');
-          return;
-        }
-        const parsed = JSON.parse(stored);
-        if (parsed.password !== password) {
-          setAuthError('Incorrect password.');
-          return;
-        }
-        const userObj = { name: parsed.name, email: parsed.email };
-        localStorage.setItem('fw_dev_partner', JSON.stringify(userObj));
-        setPartner(userObj);
-      } catch {
-        setAuthError('Unable to sign in.');
+    }
+    setAuthLoading(true);
+    try {
+      const passwordHash = await sha256Hex(password);
+      const res = await callPartnerApi({
+        action: authMode,
+        name: projectName.trim(),
+        email: cleanEmail,
+        passwordHash,
+      });
+      if (!res.ok || !res.partner?.id) {
+        setAuthError(res.message || 'Authentication failed.');
+        return;
       }
+      const userObj = {
+        id: res.partner.id,
+        name: res.partner.name,
+        email: res.partner.email,
+        webhook_url: res.partner.webhook_url || '',
+      };
+      try { localStorage.setItem('fw_dev_partner', JSON.stringify(userObj)); } catch {}
+      setPartner(userObj);
+    } catch {
+      setAuthError('Network error. Please try again.');
+    } finally {
+      setAuthLoading(false);
     }
   };
 
@@ -83,29 +120,41 @@ export default function DevDashboard() {
     setPartner(null);
     setPassword('');
     setVerifyPassword('');
+    setKeys([]);
+    setTransactions([]);
   };
 
-  const handleCreateKey = (e) => {
+  const handleCreateKey = async (e) => {
     e.preventDefault();
+    if (!partner?.id) return;
     const raw = generateApiKey();
-    const prefix = `${raw.slice(0, 14)}...${raw.slice(-4)}`;
-    setKeys((prev) => [
-      {
-        id: String(Date.now()),
-        label: newKeyLabel.trim() || 'Offramp Key',
-        prefix,
-        createdAt: new Date().toLocaleDateString(),
-        active: true,
-      },
-      ...prev,
-    ]);
-    setRevealedKey(raw);
-    setNewKeyLabel('');
-    setCopied(false);
+    const keyPrefix = `${raw.slice(0, 14)}...${raw.slice(-4)}`;
+    const keyHash = await sha256Hex(raw);
+    const res = await callPartnerApi({
+      action: 'create_key',
+      partnerId: partner.id,
+      label: newKeyLabel.trim() || 'Offramp Key',
+      keyPrefix,
+      keyHash,
+    });
+    if (res.ok && res.key) {
+      setKeys((prev) => [res.key, ...prev]);
+      setRevealedKey(raw);
+      setNewKeyLabel('');
+      setCopied(false);
+    }
   };
 
-  const handleRevoke = (id) => {
-    setKeys((prev) => prev.map((k) => (k.id === id ? { ...k, active: false } : k)));
+  const handleRevoke = async (keyId) => {
+    await callPartnerApi({ action: 'revoke_key', keyId });
+    setKeys((prev) => prev.map((k) => (k.id === keyId ? { ...k, is_active: false } : k)));
+  };
+
+  const handleSaveWebhook = async () => {
+    if (!partner?.id) return;
+    await callPartnerApi({ action: 'update_webhook', partnerId: partner.id, webhookUrl });
+    setWebhookSaved(true);
+    setTimeout(() => setWebhookSaved(false), 2000);
   };
 
   const copyText = (txt) => {
@@ -242,6 +291,7 @@ export default function DevDashboard() {
 
             <button
               type="submit"
+              disabled={authLoading}
               style={{
                 width: '100%',
                 padding: '11px',
@@ -251,11 +301,11 @@ export default function DevDashboard() {
                 color: '#050b14',
                 fontWeight: '800',
                 fontSize: '14px',
-                cursor: 'pointer',
+                cursor: authLoading ? 'not-allowed' : 'pointer',
                 marginTop: '4px',
               }}
             >
-              {authMode === 'signup' ? 'Create Partner Account' : 'Sign In'}
+              {authLoading ? 'Please wait...' : authMode === 'signup' ? 'Create Partner Account' : 'Sign In'}
             </button>
           </form>
         </div>
@@ -320,7 +370,7 @@ export default function DevDashboard() {
         </div>
 
         {/* Navigation Tabs */}
-        <div style={{ display: 'flex', gap: '8px', marginBottom: '20px' }}>
+        <div style={{ display: 'flex', gap: '8px', marginBottom: '20px', flexWrap: 'wrap' }}>
           {[
             { id: 'keys', label: 'API Keys' },
             { id: 'docs', label: 'Offramp API Docs' },
@@ -436,18 +486,18 @@ export default function DevDashboard() {
                       <div>
                         <div style={{ fontWeight: '700', fontSize: '13.5px' }}>{k.label}</div>
                         <div style={{ fontSize: '12px', color: 'rgba(240,246,255,0.55)', fontFamily: 'monospace' }}>
-                          {k.prefix} · Created {k.createdAt}
+                          {k.key_prefix} · Created {k.created_at ? new Date(k.created_at).toLocaleDateString() : ''}
                         </div>
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                         <span style={{
                           fontSize: '11px',
                           fontWeight: '700',
-                          color: k.active ? '#4ade80' : '#f87171',
+                          color: k.is_active ? '#4ade80' : '#f87171',
                         }}>
-                          {k.active ? 'Active' : 'Revoked'}
+                          {k.is_active ? 'Active' : 'Revoked'}
                         </span>
-                        {k.active && (
+                        {k.is_active && (
                           <button
                             type="button"
                             onClick={() => handleRevoke(k.id)}
@@ -507,17 +557,68 @@ export default function DevDashboard() {
         {/* Transaction History & Webhooks Tab */}
         {tab === 'logs' && (
           <div style={cardStyle}>
-            <div style={{ fontSize: '15px', fontWeight: '700', marginBottom: '12px' }}>Webhook URL</div>
-            <input
-              placeholder="https://api.yourproject.com/webhooks/fiatwallet"
-              value={webhookUrl}
-              onChange={(e) => setWebhookUrl(e.target.value)}
-              style={{ ...inputStyle, marginBottom: '16px' }}
-            />
-            <div style={{ fontSize: '15px', fontWeight: '700', marginBottom: '8px' }}>Transaction History</div>
-            <div style={{ fontSize: '12.5px', color: 'rgba(240,246,255,0.5)' }}>
-              No offramp transactions yet for {partner.name}. Once your API key is used, all orders and webhook deliveries will appear here.
+            <div style={{ fontSize: '15px', fontWeight: '700', marginBottom: '8px' }}>Webhook URL</div>
+            <div style={{ display: 'flex', gap: '8px', marginBottom: '20px', flexWrap: 'wrap' }}>
+              <input
+                placeholder="https://api.yourproject.com/webhooks/fiatwallet"
+                value={webhookUrl}
+                onChange={(e) => setWebhookUrl(e.target.value)}
+                style={{ ...inputStyle, flex: 1, minWidth: '220px' }}
+              />
+              <button
+                type="button"
+                onClick={handleSaveWebhook}
+                style={{
+                  padding: '10px 16px',
+                  borderRadius: '10px',
+                  border: 'none',
+                  background: '#a3e635',
+                  color: '#050b14',
+                  fontWeight: '800',
+                  fontSize: '13px',
+                  cursor: 'pointer',
+                }}
+              >
+                {webhookSaved ? 'Saved!' : 'Save'}
+              </button>
             </div>
+            <div style={{ fontSize: '15px', fontWeight: '700', marginBottom: '10px' }}>Partner Transaction History</div>
+            {transactions.length === 0 ? (
+              <div style={{ fontSize: '12.5px', color: 'rgba(240,246,255,0.5)' }}>
+                No offramp transactions yet for {partner.name}. All partner transactions are logged exclusively to partner_transactions.
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {transactions.map((tx) => (
+                  <div
+                    key={tx.id || tx.order_id}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      padding: '10px 12px',
+                      borderRadius: '12px',
+                      background: 'rgba(255,255,255,0.04)',
+                      border: '1px solid rgba(255,255,255,0.06)',
+                      fontSize: '12.5px',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: '700' }}>{tx.account_name || tx.order_id}</div>
+                      <div style={{ fontSize: '11px', color: 'rgba(240,246,255,0.5)' }}>
+                        {tx.crypto_amount} {tx.token_symbol} · {tx.created_at ? new Date(tx.created_at).toLocaleString() : ''}
+                      </div>
+                    </div>
+                    <div style={{ textAlign: 'right' }}>
+                      <div style={{ fontWeight: '700' }}>₦{Number(tx.fiat_amount || 0).toLocaleString()}</div>
+                      <div style={{ fontSize: '11px', fontWeight: '700', color: tx.status === 'completed' ? '#4ade80' : tx.status === 'failed' ? '#f87171' : '#facc15' }}>
+                        {tx.status}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>
