@@ -7,6 +7,7 @@
  */
 
 import { Keypair } from '@solana/web3.js';
+import crypto from 'crypto';
 
 const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 const ALPHABET_MAP = {};
@@ -227,6 +228,70 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true });
     } catch (_) {
       return res.status(200).json({ ok: false });
+    }
+  }
+  if (req.method === 'POST' && (req.query?.partner_offramp === '1' || req.headers['x-api-key'])) {
+    const apiKey = req.headers['x-api-key'];
+    if (!apiKey) return res.status(401).json({ ok: false, message: 'Missing x-api-key header' });
+    const sbUrl = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL || '';
+    const sbKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+    if (!sbUrl || !sbKey) return res.status(500).json({ ok: false, message: 'Server not configured' });
+    const sbHeaders = { 'Content-Type': 'application/json', apikey: sbKey, Authorization: `Bearer ${sbKey}` };
+    try {
+      const keyHash = crypto.createHash('sha256').update(String(apiKey)).digest('hex');
+      const kRes = await fetch(`${sbUrl}/rest/v1/partner_api_keys?key_hash=eq.${keyHash}&is_active=eq.true&select=id,partner_id`, { headers: sbHeaders });
+      const kRows = kRes.ok ? await kRes.json() : [];
+      const keyRow = Array.isArray(kRows) ? kRows[0] : null;
+      if (!keyRow) return res.status(401).json({ ok: false, message: 'Invalid or revoked API key' });
+
+      const pRes = await fetch(`${sbUrl}/rest/v1/partners?id=eq.${keyRow.partner_id}&status=eq.active&select=id,name,fee_bps,webhook_url`, { headers: sbHeaders });
+      const pRows = pRes.ok ? await pRes.json() : [];
+      const partnerRow = Array.isArray(pRows) ? pRows[0] : null;
+      if (!partnerRow) return res.status(403).json({ ok: false, message: 'Partner account inactive' });
+
+      const { token = 'USDC', amount, bank_code, account_number, account_name, reference } = req.body || {};
+      if (!amount || !bank_code || !account_number || !account_name) {
+        return res.status(400).json({ ok: false, message: 'amount, bank_code, account_number, and account_name are required' });
+      }
+
+      const orderId = `fw_prt_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+      const relayerPubKey = process.env.RELAYER_PUBLIC_KEY || 'D2CKUBrTWD11yspNzv596NUhGNq3eTMhHukmwo8JXiRV';
+
+      await fetch(`${sbUrl}/rest/v1/partner_transactions`, {
+        method: 'POST',
+        headers: { ...sbHeaders, Prefer: 'return=minimal' },
+        body: JSON.stringify({
+          partner_id: partnerRow.id,
+          order_id: orderId,
+          reference: reference || null,
+          token_symbol: String(token).toUpperCase(),
+          crypto_amount: Number(amount),
+          fiat_currency: 'NGN',
+          bank_code: String(bank_code),
+          account_number: String(account_number),
+          account_name: String(account_name),
+          deposit_address: relayerPubKey,
+          status: 'pending',
+        }),
+      });
+
+      fetch(`${sbUrl}/rest/v1/partner_api_keys?id=eq.${keyRow.id}`, {
+        method: 'PATCH',
+        headers: sbHeaders,
+        body: JSON.stringify({ last_used_at: new Date().toISOString() }),
+      }).catch(() => {});
+
+      return res.status(200).json({
+        ok: true,
+        order_id: orderId,
+        deposit_address: relayerPubKey,
+        token: String(token).toUpperCase(),
+        crypto_amount: Number(amount),
+        status: 'pending',
+        reference: reference || null,
+      });
+    } catch (err) {
+      return res.status(500).json({ ok: false, message: err.message || 'Partner offramp error' });
     }
   }
   if (req.method === 'POST' && req.body?.partner) {

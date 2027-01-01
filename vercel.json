@@ -9,6 +9,7 @@
     { "source": "/api/leaderboard_claim", "destination": "/api/leaderboard?action=claim" },
     { "source": "/api/test_alert", "destination": "/api/paj_webhook?action=test_alert" },
     { "source": "/api/report_error", "destination": "/api/paj_webhook?action=report_error" },
+    { "source": "/api/partner/offramp", "destination": "/api/paj_config?partner_offramp=1" },
     { "source": "/developers", "destination": "/" },
     { "source": "/dev", "destination": "/" }
   ],
