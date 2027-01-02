@@ -583,6 +583,7 @@ export default function WalletOnboard({ onWalletReady, onConnectExternal, onCont
             </p>
           </div>
 
+          )}
           {/* Tiny note popup for Coming Soon — no pop up card, no emoji */}
           {tinyNote && (
             <div
@@ -728,7 +729,8 @@ export default function WalletOnboard({ onWalletReady, onConnectExternal, onCont
             </button>
           </div>
 
-          {/* Guest Mode Pop Up Modal with Wallet Address Lookup & Reinstatement */}
+          {/* Guest Mode disabled */}
+          {false && (
           {showGuestNote && (
             <div
               style={{

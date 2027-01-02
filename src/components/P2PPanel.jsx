@@ -4376,7 +4376,8 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
         </div>
       )}
 
-      {/* If not connected and not yet in manual offramp, show the Guest Mode entry banner */}
+      {/* Guest Mode disabled */}
+      {false && (
       {!showHistoryView && !publicKey && !isManualOfframp && (
         <div style={{ marginBottom: '14px' }}>
           <button
@@ -4408,6 +4409,7 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
             <span style={{ fontSize: '13px' }}>→</span>
           </button>
         </div>
+      )}
       )}
 
       {/* Header Row: Sell (Offramp) ↔ Buy (Onramp) segmented button replaces P2P Trades title and toggle switch */}
