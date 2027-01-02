@@ -723,6 +723,7 @@ export default function WalletOnboard({ onWalletReady, onConnectExternal, onCont
                 e.currentTarget.style.background = 'rgba(255,255,255,0.05)';
               }}
               onClick={handleOpenGuestModal}
+              style={{ display: 'none' }}
             >
               Guest mode
             </button>
