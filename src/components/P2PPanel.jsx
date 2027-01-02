@@ -4377,7 +4377,7 @@ export default function P2PPanel({ connected, walletTokenList, onRefreshBalances
       )}
 
       {/* If not connected and not yet in manual offramp, show the Guest Mode entry banner */}
-      {!showHistoryView && !publicKey && !isManualOfframp && (
+      {false && !showHistoryView && !publicKey && !isManualOfframp && (
         <div style={{ marginBottom: '14px' }}>
           <button
             type="button"
